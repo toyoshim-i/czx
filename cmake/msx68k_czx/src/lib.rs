@@ -1,7 +1,6 @@
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code)]
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -10,11 +9,14 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Instant;
 
-use msx68k_bus::{
-    AdpcmLpf, AdpcmSampleEvent, CpuModel, CpuSpeedMode, Crtc, FrameBudget, MidiCallbackPort, Opm,
-    OpmRegEvent, OpmSynthMode, VmConfig, X68kVm,
-};
 use msx68k_bus::adpcm::CrtWhineSynth;
+use msx68k_bus::fmpack;
+use msx68k_bus::fmpack::util::{
+    BiquadLpf, EventPlayer, RegEvent, SampleEvent, SampleEventPlayer, StereoMixer, GAIN_UNITY,
+};
+use msx68k_bus::{
+    CpuModel, CpuSpeedMode, Crtc, FrameBudget, MidiCallbackPort, OpmSynthMode, VmConfig, X68kVm,
+};
 use msx68k_vicon::{
     FrameTimingStats, PixelFormat, RenderedFrame565, RendererConfig, ShaderGeneration,
     ViconCompositor,
@@ -344,8 +346,8 @@ struct CoreState {
     frame_counter: u64,
     audio_opm: Vec<(i16, i16)>,
     audio_pcm: Vec<i16>,
-    audio_events: Vec<OpmRegEvent>,
-    adpcm_events: Vec<AdpcmSampleEvent>,
+    audio_events: Vec<RegEvent>,
+    adpcm_events: Vec<SampleEvent>,
     opm_mode: OpmAudioMode,
     adpcm_lpf: bool,
     crt_whine: bool,
@@ -385,8 +387,8 @@ impl OpmAudioMode {
 
 enum OpmWorkerReq {
     Synthesize {
-        events: Vec<OpmRegEvent>,
-        adpcm_events: Vec<AdpcmSampleEvent>,
+        events: Vec<RegEvent>,
+        adpcm_events: Vec<SampleEvent>,
         target_clock: u64,
         pcm_buf: Vec<i16>,
         adpcm_lpf: bool,
@@ -399,8 +401,8 @@ enum OpmWorkerReq {
 
 struct OpmWorkerResp {
     pcm_buf: Vec<i16>,
-    events_buf: Vec<OpmRegEvent>,
-    adpcm_events_buf: Vec<AdpcmSampleEvent>,
+    events_buf: Vec<RegEvent>,
+    adpcm_events_buf: Vec<SampleEvent>,
     synth_ns: u64,
     event_count: usize,
     adpcm_event_count: usize,
@@ -421,14 +423,10 @@ impl OpmOffloadWorker {
         let handle = thread::Builder::new()
             .name("msx68k-opm".into())
             .spawn(move || {
-                let mut synth_opm = Opm::new();
-                synth_opm.set_audio_enabled(true);
-                let mut synth_clock: u64 = 0;
-                let mut pending_events: VecDeque<OpmRegEvent> = VecDeque::with_capacity(1024);
-                let mut pending_adpcm: VecDeque<AdpcmSampleEvent> = VecDeque::with_capacity(1024);
-                let mut adpcm_lr: (i16, i16) = (0, 0);
-                let mut adpcm_lpf_l = AdpcmLpf::new();
-                let mut adpcm_lpf_r = AdpcmLpf::new();
+                let mut opm_player = EventPlayer::new(fmpack::opm::Opm::new());
+                let mut adpcm_player = SampleEventPlayer::new();
+                let mut adpcm_lpf_l = BiquadLpf::x68000_adpcm_62500hz();
+                let mut adpcm_lpf_r = BiquadLpf::x68000_adpcm_62500hz();
                 let mut prev_lpf = true;
                 let mut crt_whine_synth = CrtWhineSynth::default();
 
@@ -446,39 +444,25 @@ impl OpmOffloadWorker {
                             let t_start = Instant::now();
                             let event_count = events.len();
                             let adpcm_event_count = adpcm_events.len();
-                            pending_events.extend(events.drain(..));
-                            pending_adpcm.extend(adpcm_events.drain(..));
+                            opm_player.extend(events.drain(..));
+                            adpcm_player.extend(adpcm_events.drain(..));
                             if adpcm_lpf != prev_lpf {
                                 prev_lpf = adpcm_lpf;
                                 adpcm_lpf_l.reset();
                                 adpcm_lpf_r.reset();
                             }
-                            if target_clock < synth_clock {
-                                synth_clock = target_clock;
+                            if target_clock < opm_player.clock() {
+                                opm_player.set_clock(target_clock);
                             }
-                            let n_samples = target_clock.saturating_sub(synth_clock) as usize;
+                            let n_samples = target_clock.saturating_sub(opm_player.clock()) as usize;
                             pcm_buf.clear();
                             if pcm_buf.capacity() < n_samples * 2 {
                                 pcm_buf.reserve(n_samples * 2 - pcm_buf.capacity());
                             }
-                            while synth_clock < target_clock {
-                                while let Some(ev) = pending_events.front() {
-                                    if ev.sample_time <= synth_clock {
-                                        synth_opm.write_reg(ev.reg, ev.val);
-                                        pending_events.pop_front();
-                                    } else {
-                                        break;
-                                    }
-                                }
-                                while let Some(ev) = pending_adpcm.front() {
-                                    if ev.sample_time <= synth_clock {
-                                        adpcm_lr = (ev.left, ev.right);
-                                        pending_adpcm.pop_front();
-                                    } else {
-                                        break;
-                                    }
-                                }
-                                let (ol, or) = synth_opm.next_sample();
+                            while opm_player.clock() < target_clock {
+                                let clk = opm_player.clock();
+                                let (ol, or) = opm_player.next_sample();
+                                let adpcm_lr = adpcm_player.advance_to(clk);
                                 let (al, ar) = if adpcm_lpf {
                                     (
                                         adpcm_lpf_l.process(adpcm_lr.0),
@@ -487,9 +471,12 @@ impl OpmOffloadWorker {
                                 } else {
                                     adpcm_lr
                                 };
-                                pcm_buf.push((ol >> 1).saturating_add(al));
-                                pcm_buf.push((or >> 1).saturating_add(ar));
-                                synth_clock += 1;
+                                let mut mixer = StereoMixer::new();
+                                mixer.add_stereo((ol, or), GAIN_UNITY / 2);
+                                mixer.add_stereo((al, ar), GAIN_UNITY);
+                                let (ml, mr) = mixer.finish();
+                                pcm_buf.push(ml);
+                                pcm_buf.push(mr);
                             }
                             crt_whine_synth.mix_into_interleaved(
                                 crt_whine,
@@ -512,15 +499,11 @@ impl OpmOffloadWorker {
                             }
                         }
                         OpmWorkerReq::Reset => {
-                            synth_opm.reset();
-                            synth_opm.set_audio_enabled(true);
-                            pending_events.clear();
-                            pending_adpcm.clear();
-                            adpcm_lr = (0, 0);
+                            opm_player.reset();
+                            adpcm_player.reset();
                             adpcm_lpf_l.reset();
                             adpcm_lpf_r.reset();
                             crt_whine_synth.reset();
-                            synth_clock = 0;
                             let _ = resp_tx.send(OpmWorkerResp {
                                 pcm_buf: Vec::new(),
                                 events_buf: Vec::new(),
@@ -546,8 +529,8 @@ impl OpmOffloadWorker {
 
     fn exchange(
         &mut self,
-        events: &mut Vec<OpmRegEvent>,
-        adpcm_events: &mut Vec<AdpcmSampleEvent>,
+        events: &mut Vec<RegEvent>,
+        adpcm_events: &mut Vec<SampleEvent>,
         target_clock: u64,
         adpcm_lpf: bool,
         crt_whine: bool,
@@ -597,7 +580,7 @@ impl OpmOffloadWorker {
         }
     }
 
-    fn reset(&mut self, events: &mut Vec<OpmRegEvent>, adpcm_events: &mut Vec<AdpcmSampleEvent>) {
+    fn reset(&mut self, events: &mut Vec<RegEvent>, adpcm_events: &mut Vec<SampleEvent>) {
         if self.in_flight {
             if let Ok(resp) = self.resp_rx.recv() {
                 self.recycle_pcm(resp.pcm_buf);
@@ -1942,8 +1925,8 @@ fn configure_vm_opm(
     vm: &mut X68kVm,
     requested: OpmAudioMode,
     worker_slot: &mut Option<OpmOffloadWorker>,
-    events_buf: &mut Vec<OpmRegEvent>,
-    adpcm_events_buf: &mut Vec<AdpcmSampleEvent>,
+    events_buf: &mut Vec<RegEvent>,
+    adpcm_events_buf: &mut Vec<SampleEvent>,
 ) -> OpmAudioMode {
     match requested {
         OpmAudioMode::Offload => {

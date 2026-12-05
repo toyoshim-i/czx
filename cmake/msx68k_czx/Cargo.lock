@@ -172,6 +172,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "fmpack"
+version = "0.1.0"
+source = "git+https://github.com/toyoshim-i/fmpack#af4e021d679f15be635f6387eaa24c6eecb8d97f"
+
+[[package]]
 name = "gdbstub"
 version = "0.7.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -237,6 +242,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "encoding_rs",
+ "fmpack",
  "gdbstub",
  "msx68k-cpu",
  "rhas",

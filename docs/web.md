@@ -1,0 +1,33 @@
+# Web (WebAssembly / PWA)
+
+## Build and run
+
+```bash
+source ~/emsdk/emsdk_env.sh        # Emscripten SDK (tested with 7.0.5)
+./scripts/build-web.sh             # output: dist-web/
+python3 -m http.server -d dist-web 8000
+```
+
+Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set **Settings → Pages → Source** to *GitHub Actions* and run the *Deploy web build to GitHub Pages* workflow manually.
+
+## Use
+
+- **Import files** (or drag and drop) adds ROMs, matched by SHA-1, and media. Files and saves stay in this browser (IndexedDB) and are never uploaded.
+- Keyboard shortcuts are the same as on the device (`Alt + 4…8`). Gamepads work too.
+- `?core=<target>` starts a target directly; `?lcd` uses the 320×170 Cardputer Zero display modes.
+
+## How it differs from the device build
+
+| Topic | Web build |
+| :--- | :--- |
+| Cores | No `dlopen()`. Each libretro core is linked into its own `czx-<core>.wasm`; `czx-base.wasm` has the built-in cores. Picking a core from another module saves state and reloads the page with that module (`src/core/static_cores.cpp`). |
+| Main loop | `EmulatorApp::run()` runs unchanged on a worker (`PROXY_TO_PTHREAD`). |
+| Video | The worker publishes frames to shared memory; the page draws them with `Gles2Presenter` from `requestAnimationFrame`. |
+| Audio | Shared ring buffer read by an AudioWorklet. |
+| Headers | `web/sw.js` adds the COOP/COEP headers needed for shared memory, which GitHub Pages cannot send. The first visit therefore reloads once. |
+
+## Adding a libretro core
+
+1. Build it as a static archive with `-pthread` in `scripts/build-web.sh`.
+2. Add a `czx_add_web_executable()` call in `cmake/web.cmake`.
+3. Add it to `kStaticCores` in `src/core/static_cores.cpp` and `CORE_MODULES` in `web/app.js`.

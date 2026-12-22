@@ -200,10 +200,12 @@ bool Gles2Presenter::init(GlGetProcAddressFn get_proc, bool prefer_rgb565) {
     cleanup();
     get_proc_ = get_proc;
     prefer_rgb565_ = prefer_rgb565;
+#if !defined(__EMSCRIPTEN__)
     fallback_gles_dl_ = dlopen("libGLESv2.so.2", RTLD_LAZY);
     if (!fallback_gles_dl_) {
         fallback_gles_dl_ = dlopen("libGLESv2.so", RTLD_LAZY);
     }
+#endif
 
     auto* p = new Procs();
     const bool ok =

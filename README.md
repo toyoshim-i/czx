@@ -91,6 +91,10 @@ Run directly from the command line — `czx` automatically selects the matching 
 
 On desktop Linux, `czx` opens at `2x` integer scale (configurable via `--scale <1|2|3>`, `Alt + 4/5/6`, or `Display` in `Alt + 8`), automatically resizing the window whenever the guest screen resolution or `Aspect` setting changes.
 
+## Web (PWA) Build
+
+An installable, offline-capable WebAssembly build for static hosting such as GitHub Pages. Currently covers PC-G850, MSX (C-BIOS), and the test pattern. See [docs/web.md](docs/web.md).
+
 ## Cross-Build & Deploy to Cardputer Zero (Recommended)
 
 Cross-compile `czx` and all ARM64 cores via Docker (`debian:bookworm-slim`, zero OOM risk on the 512MB device):

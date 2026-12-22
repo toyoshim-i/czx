@@ -2,6 +2,9 @@
 
 #include "core/d88_image.hpp"
 #include "core/libretro_keys.hpp"
+#if defined(CZX_STATIC_CORES)
+#include "core/static_cores.hpp"
+#endif
 #include "czx/libretro.h"
 
 #include <algorithm>
@@ -11,7 +14,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#if !defined(CZX_STATIC_CORES)
 #include <dlfcn.h>
+#endif
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -101,6 +106,22 @@ std::string derive_core_id(const std::string& so_path) {
     }
     return to_lower_copy(stem);
 }
+
+// Core library access: dlopen(), or the single statically linked core.
+#if defined(CZX_STATIC_CORES)
+void* lib_open(const std::string& path) {
+    const LinkedLibretroCore* linked = linked_libretro_core();
+    return (linked && derive_core_id(path) == linked->id) ? const_cast<LinkedLibretroCore*>(linked) : nullptr;
+}
+void* lib_symbol(void* lib, const char* name) { return static_cast<LinkedLibretroCore*>(lib)->find_symbol(name); }
+void lib_close(void*) {}
+const char* lib_error() { return "core is not linked into this executable"; }
+#else
+void* lib_open(const std::string& path) { return dlopen(path.c_str(), RTLD_LOCAL | RTLD_NOW); }
+void* lib_symbol(void* lib, const char* name) { return dlsym(lib, name); }
+void lib_close(void* lib) { dlclose(lib); }
+const char* lib_error() { return dlerror(); }
+#endif
 
 std::string derive_display_name(const std::string& id, const char* lib_name) {
     if (id == "applewin") return "Apple II (AppleWin)";
@@ -2885,23 +2906,23 @@ LibretroCoreLoader::~LibretroCoreLoader() {
 void LibretroCoreLoader::close_library() noexcept {
     syms_.reset();
     if (dl_) {
-        dlclose(dl_);
+        lib_close(dl_);
         dl_ = nullptr;
     }
 }
 
 bool LibretroCoreLoader::open_library() {
     close_library();
-    void* dl = dlopen(so_path_.c_str(), RTLD_LOCAL | RTLD_NOW);
+    void* dl = lib_open(so_path_);
     if (!dl) {
-        std::fprintf(stderr, "czx: dlopen(%s) failed: %s\n", so_path_.c_str(), dlerror());
+        std::fprintf(stderr, "czx: dlopen(%s) failed: %s\n", so_path_.c_str(), lib_error());
         return false;
     }
 
     auto syms = std::make_unique<Symbols>();
     auto resolve = [&](auto& fn, const char* name, bool required) -> bool {
         using FnType = std::remove_reference_t<decltype(fn)>;
-        fn = reinterpret_cast<FnType>(dlsym(dl, name));
+        fn = reinterpret_cast<FnType>(lib_symbol(dl, name));
         if (required && !fn) {
             std::fprintf(stderr, "czx: missing symbol %s in %s\n", name, so_path_.c_str());
             return false;
@@ -2928,7 +2949,7 @@ bool LibretroCoreLoader::open_library() {
         resolve(syms->retro_set_controller_port_device, "retro_set_controller_port_device", false);
 
     if (!ok || syms->retro_api_version() != RETRO_API_VERSION) {
-        dlclose(dl);
+        lib_close(dl);
         return false;
     }
 

@@ -23,7 +23,7 @@ namespace {
 constexpr int kW = 320;
 constexpr int kH = 170;
 
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
 constexpr int kTabRoms = 0;
 constexpr int kTabCtrl = 1;
 constexpr int kTabFiles = 2;
@@ -69,7 +69,7 @@ struct SetupCoreState {
     std::vector<MachineStatus> statuses;
     std::vector<uint16_t> fb;
     std::vector<int16_t> audio_buf;
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
     SetupWebServer web_server;
 
     ~SetupCoreState() {
@@ -90,7 +90,7 @@ struct SetupCoreState {
 
     void on_tab_entered() {
         info_scroll = 0;
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
         if (tab == kTabWeb && !web_server.is_running()) {
             (void)web_server.start(effective_data_dir(), 8088);
         }
@@ -142,6 +142,8 @@ struct SetupCoreState {
         if (m.tip2 && m.tip2[0] != '\0') lines.push_back({m.tip2, cMiss});
 #if defined(__ANDROID__)
         lines.push_back({"Android: Tap SETUP panel below to import!", cOk});
+#elif defined(__EMSCRIPTEN__)
+        lines.push_back({"Tip: Use Import files above to add ROMs!", cOk});
 #else
         lines.push_back({"Tip: Use WEB tab to upload ROMs via browser!", cOk});
 #endif
@@ -161,7 +163,7 @@ struct SetupCoreState {
         const uint16_t cMuted = pack_rgb565(165, 180, 200);
         std::vector<DetailLine> lines;
 
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
         const uint16_t cWarn = pack_rgb565(255, 195, 85);
         if (t == kTabWeb) {
             if (web_server.is_running()) {
@@ -270,7 +272,7 @@ struct SetupCoreState {
         }
 
         if (back) {
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
             web_server.stop();
 #endif
             if (host.return_to_launcher) {
@@ -279,7 +281,7 @@ struct SetupCoreState {
             return;
         }
 
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
         if (tab == kTabWeb) {
             if (ok) {
                 if (web_server.is_running()) {
@@ -406,7 +408,7 @@ struct SetupCoreState {
                 const int max_s = std::max(0, static_cast<int>(lines.size()) - 11);
                 info_scroll = std::clamp(info_scroll, 0, max_s);
                 scroll = info_scroll;
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
                 footer = (tab == kTabWeb)
                              ? "Enter/A:Start/Stop   L/R:Tab   Esc:Exit"
                              : "L/R:Switch Tab   Up/Dn:Scroll   Esc:Exit";
@@ -463,7 +465,7 @@ void setup_reset(czx_core_instance_t* inst, bool hard) {
         st->in_detail = false;
         st->detail_scroll = 0;
         st->info_scroll = 0;
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
         st->web_server.stop();
 #endif
     }

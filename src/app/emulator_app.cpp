@@ -3265,6 +3265,9 @@ int EmulatorApp::run() {
         int focus_idx = find_target_index_by_id(targets_, launcher_state_.last_target_id);
         if (focus_idx < 0) focus_idx = 0;
         enter_launcher(focus_idx);
+        if (const int idx = find_target_index_by_id(targets_, cfg_.launch_target); idx >= 0) {
+            (void)launch_target(idx);
+        }
     } else {
         const bool activated = (cfg_.headless_frames == 0)
                                    ? activate_core_with_loading(initial_idx, cfg_.media_path, cfg_.media2_path)

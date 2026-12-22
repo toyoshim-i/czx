@@ -8,12 +8,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(CZX_TARGET_DEVICE "Force Cardputer Zero Linux device backend" OFF)
-set(CZX_BACKEND "AUTO" CACHE STRING "Platform backend: AUTO, DESKTOP_X11, DESKTOP_SDL2, DEVICE_LINUX, ANDROID")
-set_property(CACHE CZX_BACKEND PROPERTY STRINGS AUTO DESKTOP_X11 DESKTOP_SDL2 DEVICE_LINUX ANDROID)
+set(CZX_BACKEND "AUTO" CACHE STRING "Platform backend: AUTO, DESKTOP_X11, DESKTOP_SDL2, DEVICE_LINUX, ANDROID, WEB")
+set_property(CACHE CZX_BACKEND PROPERTY STRINGS AUTO DESKTOP_X11 DESKTOP_SDL2 DEVICE_LINUX ANDROID WEB)
 option(CZX_BUILD_DEVICE_LIB_CHECK "Compile device platform sources on Linux hosts for verification" ON)
 option(CZX_BUILD_TESTS "Build unit tests" ON)
 
-if(CZX_TARGET_DEVICE)
+if(EMSCRIPTEN)
+    set(CZX_SELECTED_BACKEND "WEB")
+elseif(CZX_TARGET_DEVICE)
     set(CZX_SELECTED_BACKEND "DEVICE_LINUX")
 elseif(CZX_BACKEND STREQUAL "AUTO")
     if(ANDROID)
@@ -36,6 +38,12 @@ else()
 endif()
 
 message(STATUS "czx backend: ${CZX_SELECTED_BACKEND}")
+
+if(CZX_SELECTED_BACKEND STREQUAL "WEB")
+    # Must precede every target: all wasm objects need shared memory and the same EH model.
+    add_compile_options(-pthread -fwasm-exceptions -Wno-dollar-in-identifier-extension)
+    add_link_options(-pthread -fwasm-exceptions)
+endif()
 
 find_package(PkgConfig QUIET)
 find_package(Threads REQUIRED)
@@ -146,8 +154,17 @@ target_include_directories(czx_runtime PUBLIC
 )
 target_link_libraries(czx_runtime PUBLIC czx_warnings Threads::Threads ${CMAKE_DL_LIBS} PRIVATE czx_g800_upstream MT32Emu::mt32emu czx_zlib m)
 
+if(CZX_SELECTED_BACKEND STREQUAL "WEB")
+    # No dlopen() and no listening sockets in the browser.
+    get_target_property(CZX_RUNTIME_SOURCES czx_runtime SOURCES)
+    list(REMOVE_ITEM CZX_RUNTIME_SOURCES src/core/setup_web_server.cpp)
+    set_target_properties(czx_runtime PROPERTIES SOURCES "${CZX_RUNTIME_SOURCES}")
+    target_sources(czx_runtime PRIVATE src/core/static_cores.cpp)
+    target_compile_definitions(czx_runtime PUBLIC CZX_STATIC_CORES=1)
+endif()
+
 # Device Linux platform library (DRM + fbdev + evdev + dynamic ALSA)
-if(UNIX AND NOT APPLE AND NOT ANDROID AND NOT CZX_SELECTED_BACKEND STREQUAL "ANDROID")
+if(UNIX AND NOT APPLE AND NOT ANDROID AND NOT EMSCRIPTEN AND NOT CZX_SELECTED_BACKEND STREQUAL "ANDROID")
     if(CZX_BUILD_DEVICE_LIB_CHECK OR CZX_SELECTED_BACKEND STREQUAL "DEVICE_LINUX")
         add_library(czx_device_platform STATIC
             src/platform/gles2_presenter.cpp
@@ -173,6 +190,8 @@ if(CZX_SELECTED_BACKEND STREQUAL "ANDROID")
     add_library(czx_platform INTERFACE)
     target_link_libraries(czx_platform INTERFACE czx_runtime)
     target_compile_definitions(czx_platform INTERFACE CZX_BACKEND_ANDROID=1)
+elseif(CZX_SELECTED_BACKEND STREQUAL "WEB")
+    include(cmake/web.cmake)
 elseif(CZX_SELECTED_BACKEND STREQUAL "DEVICE_LINUX")
     add_library(czx_platform INTERFACE)
     target_link_libraries(czx_platform INTERFACE czx_device_platform)
@@ -222,12 +241,12 @@ else()
     message(FATAL_ERROR "Unknown CZX_BACKEND: ${CZX_SELECTED_BACKEND}")
 endif()
 
-if(NOT CZX_SELECTED_BACKEND STREQUAL "ANDROID")
+if(NOT CZX_SELECTED_BACKEND MATCHES "^(ANDROID|WEB)$")
     add_executable(czx src/main.cpp)
     target_link_libraries(czx PRIVATE czx_runtime czx_platform)
 endif()
 
-if(CZX_BUILD_TESTS AND NOT CZX_SELECTED_BACKEND STREQUAL "ANDROID")
+if(CZX_BUILD_TESTS AND NOT CZX_SELECTED_BACKEND MATCHES "^(ANDROID|WEB)$")
     enable_testing()
 
     add_executable(test_scaler tests/test_scaler.cpp)

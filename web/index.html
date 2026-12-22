@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0d131c">
+<title>czx</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-256.png">
+<link rel="apple-touch-icon" href="icon-256.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+  <button id="import">Import files</button>
+  <button data-combo="AltLeft Digit8">Menu</button>
+  <button data-combo="AltLeft Digit7">Input mode</button>
+  <button id="fullscreen">Full screen</button>
+  <span id="message" role="status"></span>
+</header>
+<main id="stage">
+  <canvas id="canvas" tabindex="0" aria-label="Emulator screen"></canvas>
+  <div id="overlay">Loading…</div>
+</main>
+<div id="pad" aria-label="Touch controls">
+  <div class="dpad">
+    <button data-key="ArrowUp" aria-label="Up">▲</button>
+    <button data-key="ArrowLeft" aria-label="Left">◀</button>
+    <button data-key="ArrowRight" aria-label="Right">▶</button>
+    <button data-key="ArrowDown" aria-label="Down">▼</button>
+  </div>
+  <div class="actions">
+    <button data-key="Escape">Esc</button>
+    <button data-key="Space">Space</button>
+    <button data-key="Enter">Enter</button>
+  </div>
+</div>
+<input id="files" type="file" multiple hidden>
+<script src="app.js"></script>
+</body>
+</html>

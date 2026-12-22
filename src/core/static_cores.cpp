@@ -1,0 +1,87 @@
+#include "core/static_cores.hpp"
+
+#include "core/core_registry.hpp"
+
+#include <emscripten.h>
+
+#include <array>
+#include <atomic>
+#include <cstring>
+
+namespace czx::core {
+
+namespace {
+
+// Libretro cores shipped by scripts/build-web.sh, in launcher order.
+constexpr StaticCoreInfo kStaticCores[] = {
+    {"bluemsx", "MSX (blueMSX)", "rom|ri|mx1|mx2|dsk|col|sg|sc|sf|cas|m3u", 1u, "bluemsx"},
+};
+constexpr size_t kStaticCoreCount = std::size(kStaticCores);
+
+std::atomic<bool> g_switch_requested{false};
+
+const StaticCoreInfo& info_of(const czx_core_api_t* api) {
+    return *static_cast<const StaticCoreInfo*>(api->api_data);
+}
+
+const czx_core_desc_t* stub_get_desc(const czx_core_api_t* api) {
+    static std::array<czx_core_desc_t, kStaticCoreCount> descs{};
+    const StaticCoreInfo& info = info_of(api);
+    czx_core_desc_t& d = descs[static_cast<size_t>(&info - kStaticCores)];
+    d = {CZX_CORE_API_VERSION, info.id, info.name, 60u, 1u, 44100u};
+    return &d;
+}
+
+czx_core_instance_t* stub_create(const czx_core_api_t* api, const czx_host_t*) {
+    // The app persists launcher state on its way out, so the next executable only
+    // needs to know which core to launch.
+    MAIN_THREAD_EM_ASM({ Module["czxNextCore"] = UTF8ToString($0); }, info_of(api).id);
+    g_switch_requested.store(true, std::memory_order_release);
+    return nullptr;
+}
+
+const char* stub_get_extensions(const czx_core_api_t* api) { return info_of(api).extensions; }
+const char* stub_get_last_error(const czx_core_api_t*) { return "Loading core..."; }
+uint32_t stub_get_drive_count(const czx_core_api_t* api) { return info_of(api).drive_count; }
+
+const czx_core_api_t* stub_api(size_t index) {
+    static std::array<czx_core_api_t, kStaticCoreCount> apis{};
+    czx_core_api_t& api = apis[index];
+    api.api_data = const_cast<StaticCoreInfo*>(&kStaticCores[index]);
+    api.get_desc = stub_get_desc;
+    api.create = stub_create;
+    api.get_extensions = stub_get_extensions;
+    api.get_last_error = stub_get_last_error;
+    api.get_drive_count = stub_get_drive_count;
+    return &api;
+}
+
+}  // namespace
+
+void register_static_cores(CoreRegistry& registry) {
+    const LinkedLibretroCore* linked = linked_libretro_core();
+    for (size_t i = 0; i < kStaticCoreCount; ++i) {
+        const char* id = kStaticCores[i].id;
+        if (linked && std::strcmp(linked->id, id) == 0) {
+            registry.load_libretro_core(std::string(id) + "_libretro.so");
+        } else {
+            registry.register_core(stub_api(i));
+        }
+    }
+}
+
+const char* static_machine_for_media(const std::string& filename) {
+    for (const std::string& id : candidate_core_ids_for_media(filename)) {
+        if (id == "g800") return "g800";
+        for (const StaticCoreInfo& info : kStaticCores) {
+            if (id == info.id) return info.machine_id;
+        }
+    }
+    return nullptr;
+}
+
+bool static_core_switch_requested() noexcept {
+    return g_switch_requested.load(std::memory_order_acquire);
+}
+
+}  // namespace czx::core

@@ -12,10 +12,14 @@ NPROC="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
 command -v emcc >/dev/null || { echo "ERROR: emcc not found. Activate the Emscripten SDK first." >&2; exit 1; }
 
 # AppleWin only provides the bundled zlib. Checked-out submodules are never touched.
-for sub in AppleWin munt blueMSX-libretro quasi88-libretro; do
+for sub in AppleWin munt blueMSX-libretro quasi88-libretro takeda-cscp-emulators; do
     [ -e "$ROOT_DIR/third_party/$sub/.git" ] || \
         git -C "$ROOT_DIR" submodule update --init --depth 1 "third_party/$sub"
 done
+
+# Core globals are restored on every restart (src/platform/web/linked_core.cpp), so their
+# destructors could be registered, and run at exit, more than once.
+CXX_WEB="em++ -pthread -fno-c++-static-destructors"
 
 # build_core <id> <source dir> <wrapper dir or ""> <make arguments...>
 # Libretro cores build in-tree, so compile a copy of the committed sources and archive
@@ -41,18 +45,41 @@ build_core() {
     # STATIC_LINKING=1 would omit libretro-common (RetroArch normally supplies it), so turn
     # it off and replace the final link with an archive of the complete object list.
     make -C "$dir" -j"$NPROC" platform=emscripten \
-        CC="emcc -pthread" CXX="em++ -pthread" \
+        CC="emcc -pthread" CXX="$CXX_WEB" \
         STATIC_LINKING=0 LD="emar rcs" LINKOUT= LDFLAGS= LIBS= TARGET="lib$id.a" "$@"
     echo "$rev" > "$dir/.rev"
 }
 
 # EXTRA_INCLUDES lands after the makefile's own -flto. LTO would merge the core's data with
 # everything else, and linked_core.cpp must be able to reset the core's part on its own.
+# build_cscp_core <id> <wrapper dir> <make arguments...>
+# These wrappers already build out of tree, so no source copy is needed.
+build_cscp_core() {
+    local id="$1" wrap="$2"
+    shift 2
+    local dir="$BUILD_DIR/$id"
+    local rev
+    rev="$(git -C "$ROOT_DIR/third_party/takeda-cscp-emulators" rev-parse HEAD; emcc --version | head -n 1; echo "$*"
+           find "$wrap" "$ROOT_DIR/cmake/web-archive.mk" -type f | sort | xargs cat | sha256sum)"
+    if [ "$(cat "$dir/.rev" 2>/dev/null)" = "$rev" ]; then
+        return
+    fi
+    echo "Building $id..."
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    # GNU_UNIQUE_FLAG lands after the makefile's -fPIC, which is not wanted here.
+    make -f "$ROOT_DIR/cmake/web-archive.mk" -j"$NPROC" CORE_MAKEFILE="$wrap/Makefile.czx" \
+        ROOT_DIR="$ROOT_DIR" OBJ_DIR="$dir/obj" OPT_FLAGS="-O3" GNU_UNIQUE_FLAG=-fno-pic \
+        CXX="$CXX_WEB -fwasm-exceptions -Wno-register" "$@" "$dir/lib$id.a"
+    echo "$rev" > "$dir/.rev"
+}
+
 build_core bluemsx "$ROOT_DIR/third_party/blueMSX-libretro" "" -f Makefile.libretro \
     EXTRA_INCLUDES=-fno-lto
 CFLAGS="-O3 -Wno-incompatible-pointer-types -Wno-implicit-function-declaration" CXXFLAGS="-O3" \
     build_core quasi88 "$ROOT_DIR/third_party/quasi88-libretro" "$ROOT_DIR/cmake/quasi88_czx" \
     -f "$ROOT_DIR/cmake/quasi88_czx/Makefile.czx"
+build_cscp_core emuz700 "$ROOT_DIR/cmake/emuz700_czx"
 "$ROOT_DIR/scripts/stage-bluemsx-data.sh" \
     "$ROOT_DIR/third_party/blueMSX-libretro/system/bluemsx" "$BUILD_DIR/bluemsx-data"
 

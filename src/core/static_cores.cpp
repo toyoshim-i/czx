@@ -16,6 +16,7 @@ namespace {
 constexpr StaticCoreInfo kStaticCores[] = {
     {"quasi88", "PC-8801 (QUASI88)", "d88|m3u|t88|cmt", 2u, "quasi88"},
     {"bluemsx", "MSX (blueMSX)", "rom|ri|mx1|mx2|dsk|col|sg|sc|sf|cas|m3u", 1u, "bluemsx"},
+    {"emuz700", "MZ-700 (EmuZ-700)", "mzt|mzf|m12|wav|cas|tap|t77|q20|d88|2d", 1u, "emuz700"},
 };
 constexpr size_t kStaticCoreCount = std::size(kStaticCores);
 
@@ -77,6 +78,14 @@ const char* static_machine_for_media(const std::string& filename) {
         for (const StaticCoreInfo& info : kStaticCores) {
             if (id == info.id) return info.machine_id;
         }
+    }
+    return nullptr;
+}
+
+const char* static_linked_machine() {
+    const LinkedLibretroCore* linked = linked_libretro_core();
+    for (const StaticCoreInfo& info : kStaticCores) {
+        if (linked && std::strcmp(linked->id, info.id) == 0) return info.machine_id;
     }
     return nullptr;
 }

@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <strings.h>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -302,6 +303,24 @@ PlatformBundle create_platform_bundle(const PlatformOptions& opts) {
 
 using czx::platform::state;
 
+namespace {
+
+// ROM slot of the running core's machine that takes `filename`, or nullptr.
+const czx::core::RomSlotSpec* running_machine_slot(const char* filename) {
+    const char* machine = czx::core::static_linked_machine();
+    const czx::core::MachineDoc* doc = machine ? czx::core::find_machine_doc(machine) : nullptr;
+    if (!doc) return nullptr;
+    for (const auto& slot : doc->slots) {
+        if (strcasecmp(slot.canonical, filename) == 0) return &slot;
+        for (const char* alias : slot.aliases) {
+            if (strcasecmp(alias, filename) == 0) return &slot;
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace
+
 extern "C" {
 
 // Draws the newest frame; called on every requestAnimationFrame. Returns 0 only when WebGL is unavailable.
@@ -386,7 +405,8 @@ EMSCRIPTEN_KEEPALIVE void czx_web_set_paused(int paused) {
     state().paused.store(paused != 0, std::memory_order_relaxed);
 }
 
-// Installs a ROM (matched by SHA-1) or a media file. Returns a message, "!"-prefixed on failure.
+// Installs a ROM or a media file. ROMs are matched by SHA-1; an unlisted dump is accepted only
+// under a ROM name of the running core's machine, like SETUP's per-slot upload. Returns a message, "!"-prefixed on failure.
 EMSCRIPTEN_KEEPALIVE const char* czx_web_import(const char* data_dir, const char* filename,
                                                 const uint8_t* data, size_t size) {
     static std::string msg;
@@ -396,13 +416,22 @@ EMSCRIPTEN_KEEPALIVE const char* czx_web_import(const char* data_dir, const char
         if (report.placed.size() > 1) msg += " (+" + std::to_string(report.placed.size() - 1) + ")";
         return msg.c_str();
     }
+    std::string saved;
+    std::string err;
+    if (const auto* slot = running_machine_slot(filename)) {
+        if (czx::core::install_single_rom(data_dir, czx::core::static_linked_machine(), slot->id, filename,
+                                          data, size, saved, err)) {
+            msg = "ROM: " + saved + " (unlisted dump)";
+        } else {
+            msg = std::string("!") + filename + ": " + err;
+        }
+        return msg.c_str();
+    }
     const char* machine = czx::core::static_machine_for_media(filename);
     if (!machine) {
         msg = std::string("!") + filename + ": not a known ROM or supported media";
         return msg.c_str();
     }
-    std::string saved;
-    std::string err;
     if (czx::core::install_media_file(data_dir, machine, filename, data, size, saved, err)) {
         msg = std::string(machine) + ": " + saved;
     } else {

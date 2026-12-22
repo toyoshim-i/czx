@@ -12,7 +12,7 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 
 ## Use
 
-- **Import files** (or drag and drop) adds ROMs, matched by SHA-1, and media. Files and saves stay in this browser (IndexedDB) and are never uploaded.
+- **Import files** (or drag and drop) adds ROMs, matched by SHA-1, and media. While a machine is running, a file with one of its ROM names (see that machine's page) is accepted even if its SHA-1 is unknown. Files and saves stay in this browser (IndexedDB) and are never uploaded.
 - Keyboard shortcuts are the same as on the device (`Alt + 4…8`). Gamepads work too.
 - `?core=<target>` starts a target directly; `?lcd` uses the 320×170 Cardputer Zero display modes.
 
@@ -29,7 +29,7 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 
 ## Adding a libretro core
 
-1. Add a `build_core` call in `scripts/build-web.sh`, with LTO off (it would mix the core's data with everything else).
+1. Add a `build_core` (or, for the CSCP emulators, `build_cscp_core`) call in `scripts/build-web.sh`, with LTO off (it would mix the core's data with everything else).
    WebAssembly traps on calls with mismatched arguments: fix any `function signature mismatch` linker warning with `cmake/web-patches/<id>.patch`, which is applied to the build copy only.
 2. Add a `czx_add_web_executable()` call in `cmake/web.cmake`.
 3. Add it to `kStaticCores` in `src/core/static_cores.cpp` and `CORE_MODULES` in `web/app.js`.

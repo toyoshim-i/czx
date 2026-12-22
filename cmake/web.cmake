@@ -68,4 +68,8 @@ if(CZX_WEB_CORE_DIR)
         CORE_ID quasi88
         CORE_LIB "${CZX_WEB_CORE_DIR}/quasi88/libquasi88.a"
     )
+    czx_add_web_executable(czx-emuz700
+        CORE_ID emuz700
+        CORE_LIB "${CZX_WEB_CORE_DIR}/emuz700/libemuz700.a"
+    )
 endif()

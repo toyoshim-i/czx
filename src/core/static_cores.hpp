@@ -34,6 +34,9 @@ void register_static_cores(CoreRegistry& registry);
 // Machine id owning `filename` among the cores available in this build, or nullptr.
 const char* static_machine_for_media(const std::string& filename);
 
+// Machine id of the libretro core linked into this executable, or nullptr.
+const char* static_linked_machine();
+
 // True once a stub core was launched and the process should exit so the host can switch.
 bool static_core_switch_requested() noexcept;
 

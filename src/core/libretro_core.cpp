@@ -111,7 +111,9 @@ std::string derive_core_id(const std::string& so_path) {
 #if defined(CZX_STATIC_CORES)
 void* lib_open(const std::string& path) {
     const LinkedLibretroCore* linked = linked_libretro_core();
-    return (linked && derive_core_id(path) == linked->id) ? const_cast<LinkedLibretroCore*>(linked) : nullptr;
+    if (!linked || derive_core_id(path) != linked->id) return nullptr;
+    linked->reload();
+    return const_cast<LinkedLibretroCore*>(linked);
 }
 void* lib_symbol(void* lib, const char* name) { return static_cast<LinkedLibretroCore*>(lib)->find_symbol(name); }
 void lib_close(void*) {}

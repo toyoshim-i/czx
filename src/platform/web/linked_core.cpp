@@ -4,7 +4,11 @@
 #include "core/static_cores.hpp"
 #include "czx/libretro.h"
 
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <memory>
 
 #if defined(CZX_LINKED_CORE_ID)
 
@@ -25,6 +29,10 @@ void retro_reset(void);
 void retro_run(void);
 bool retro_load_game(const struct retro_game_info*);
 void retro_unload_game(void);
+
+// core_data_mark.c
+extern char czx_core_data_begin[], czx_core_data_end[];
+extern char czx_core_bss_begin[], czx_core_bss_end[];
 }
 
 namespace {
@@ -52,7 +60,34 @@ void* find_symbol(const char* name) {
     return nullptr;
 }
 
-constexpr czx::core::LinkedLibretroCore kLinked{CZX_LINKED_CORE_ID, find_symbol};
+struct DataRange {
+    char* begin;
+    size_t size;
+    std::unique_ptr<char[]> initial;
+
+    DataRange(char* first, char* last) : begin(first) {
+        const auto lo = reinterpret_cast<uintptr_t>(first);
+        const auto hi = reinterpret_cast<uintptr_t>(last);
+        if (hi <= lo + 16) {  // the begin marker alone is 16 bytes
+            std::fprintf(stderr, "czx: core data is not between its markers; check the link line and LTO\n");
+            std::abort();
+        }
+        size = hi - lo;
+        initial = std::make_unique<char[]>(size);
+        std::memcpy(initial.get(), begin, size);
+    }
+    void restore() const { std::memcpy(begin, initial.get(), size); }
+};
+
+// The first call comes before any core code other than static constructors has run.
+void reload_core() {
+    static const DataRange data(czx_core_data_begin, czx_core_data_end);
+    static const DataRange bss(czx_core_bss_begin, czx_core_bss_end);
+    data.restore();
+    bss.restore();
+}
+
+constexpr czx::core::LinkedLibretroCore kLinked{CZX_LINKED_CORE_ID, find_symbol, reload_core};
 
 }  // namespace
 

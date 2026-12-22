@@ -12,36 +12,54 @@ NPROC="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
 command -v emcc >/dev/null || { echo "ERROR: emcc not found. Activate the Emscripten SDK first." >&2; exit 1; }
 
 # AppleWin only provides the bundled zlib. Checked-out submodules are never touched.
-for sub in AppleWin munt blueMSX-libretro; do
+for sub in AppleWin munt blueMSX-libretro quasi88-libretro; do
     [ -e "$ROOT_DIR/third_party/$sub/.git" ] || \
         git -C "$ROOT_DIR" submodule update --init --depth 1 "third_party/$sub"
 done
 
-# blueMSX builds in-tree, so compile a copy.
-BLUEMSX_SRC="$ROOT_DIR/third_party/blueMSX-libretro"
-BLUEMSX_REV="$(git -C "$BLUEMSX_SRC" rev-parse HEAD) $(emcc --version | head -n 1)"
-BLUEMSX_BUILD="$BUILD_DIR/bluemsx"
-BLUEMSX_LIB="$BLUEMSX_BUILD/libbluemsx.a"
-if [ "$(cat "$BLUEMSX_BUILD/.rev" 2>/dev/null)" != "$BLUEMSX_REV" ]; then
-    echo "Building blueMSX..."
-    rm -rf "$BLUEMSX_BUILD"
-    mkdir -p "$BLUEMSX_BUILD"
-    git -C "$BLUEMSX_SRC" archive HEAD | tar -x -C "$BLUEMSX_BUILD"
-    # STATIC_LINKING=1 would omit libretro-common (RetroArch normally supplies it), so
-    # turn it off and archive the complete object list instead of linking a library.
-    make -C "$BLUEMSX_BUILD" -f Makefile.libretro -j"$NPROC" platform=emscripten \
+# build_core <id> <source dir> <wrapper dir or ""> <make arguments...>
+# Libretro cores build in-tree, so compile a copy of the committed sources and archive
+# every object into lib<id>.a. cmake/web-patches/<id>.patch fixes calls whose arguments do
+# not match the callee: harmless natively, but WebAssembly traps. Skipped while sources, wrapper, flags and compiler match.
+build_core() {
+    local id="$1" src="$2" wrap="$3"
+    shift 3
+    local dir="$BUILD_DIR/$id"
+    local patch="$ROOT_DIR/cmake/web-patches/$id.patch"
+    local rev
+    rev="$(git -C "$src" rev-parse HEAD; emcc --version | head -n 1; echo "$*"
+           [ -z "$wrap" ] || cat "$wrap"/* | sha256sum
+           [ ! -f "$patch" ] || sha256sum < "$patch")"
+    if [ "$(cat "$dir/.rev" 2>/dev/null)" = "$rev" ]; then
+        return
+    fi
+    echo "Building $id..."
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    git -C "$src" archive HEAD | tar -x -C "$dir"
+    [ ! -f "$patch" ] || patch -d "$dir" -p1 < "$patch"
+    # STATIC_LINKING=1 would omit libretro-common (RetroArch normally supplies it), so turn
+    # it off and replace the final link with an archive of the complete object list.
+    make -C "$dir" -j"$NPROC" platform=emscripten \
         CC="emcc -pthread" CXX="em++ -pthread" \
-        STATIC_LINKING=0 LD="emar rcs" LINKOUT= LDFLAGS= LIBS=
-    cp "$BLUEMSX_BUILD/bluemsx_libretro_emscripten.bc" "$BLUEMSX_LIB"
-    echo "$BLUEMSX_REV" > "$BLUEMSX_BUILD/.rev"
-fi
-"$ROOT_DIR/scripts/stage-bluemsx-data.sh" "$BLUEMSX_SRC/system/bluemsx" "$BUILD_DIR/bluemsx-data"
+        STATIC_LINKING=0 LD="emar rcs" LINKOUT= LDFLAGS= LIBS= TARGET="lib$id.a" "$@"
+    echo "$rev" > "$dir/.rev"
+}
+
+# EXTRA_INCLUDES lands after the makefile's own -flto. LTO would merge the core's data with
+# everything else, and linked_core.cpp must be able to reset the core's part on its own.
+build_core bluemsx "$ROOT_DIR/third_party/blueMSX-libretro" "" -f Makefile.libretro \
+    EXTRA_INCLUDES=-fno-lto
+CFLAGS="-O3 -Wno-incompatible-pointer-types -Wno-implicit-function-declaration" CXXFLAGS="-O3" \
+    build_core quasi88 "$ROOT_DIR/third_party/quasi88-libretro" "$ROOT_DIR/cmake/quasi88_czx" \
+    -f "$ROOT_DIR/cmake/quasi88_czx/Makefile.czx"
+"$ROOT_DIR/scripts/stage-bluemsx-data.sh" \
+    "$ROOT_DIR/third_party/blueMSX-libretro/system/bluemsx" "$BUILD_DIR/bluemsx-data"
 
 emcmake cmake -S "$ROOT_DIR" -B "$BUILD_DIR/czx" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCZX_BUILD_TESTS=OFF \
-    -DCZX_WEB_BLUEMSX_LIB="$BLUEMSX_LIB" \
-    -DCZX_WEB_BLUEMSX_DATA="$BUILD_DIR/bluemsx-data"
+    -DCZX_WEB_CORE_DIR="$BUILD_DIR"
 cmake --build "$BUILD_DIR/czx" -j"$NPROC"
 
 rm -rf "$DIST_DIR"

@@ -21,6 +21,7 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 | Topic | Web build |
 | :--- | :--- |
 | Cores | No `dlopen()`. Each libretro core is linked into its own `czx-<core>.wasm`; `czx-base.wasm` has the built-in cores. Picking a core from another module saves state and reloads the page with that module (`src/core/static_cores.cpp`). |
+| Core restart | The device build gets fresh core globals from `dlclose()`/`dlopen()`. Here the core's `.data`/`.bss` are bracketed at link time and restored on every open (`src/platform/web/linked_core.cpp`). |
 | Main loop | `EmulatorApp::run()` runs unchanged on a worker (`PROXY_TO_PTHREAD`). |
 | Video | The worker publishes frames to shared memory; the page draws them with `Gles2Presenter` from `requestAnimationFrame`. |
 | Audio | Shared ring buffer read by an AudioWorklet. |
@@ -28,6 +29,7 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 
 ## Adding a libretro core
 
-1. Build it as a static archive with `-pthread` in `scripts/build-web.sh`.
+1. Add a `build_core` call in `scripts/build-web.sh`, with LTO off (it would mix the core's data with everything else).
+   WebAssembly traps on calls with mismatched arguments: fix any `function signature mismatch` linker warning with `cmake/web-patches/<id>.patch`, which is applied to the build copy only.
 2. Add a `czx_add_web_executable()` call in `cmake/web.cmake`.
 3. Add it to `kStaticCores` in `src/core/static_cores.cpp` and `CORE_MODULES` in `web/app.js`.

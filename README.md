@@ -93,7 +93,7 @@ On desktop Linux, `czx` opens at `2x` integer scale (configurable via `--scale <
 
 ## Web (PWA) Build
 
-An installable, offline-capable WebAssembly build for static hosting such as GitHub Pages. Currently covers PC-G850, MSX (C-BIOS), and the test pattern. See [docs/web.md](docs/web.md).
+An installable, offline-capable WebAssembly build for static hosting such as GitHub Pages. Currently covers PC-G850, MSX (C-BIOS), PC-8801 (built-in pseudo BIOS or your own ROMs), and the test pattern. See [docs/web.md](docs/web.md).
 
 ## Cross-Build & Deploy to Cardputer Zero (Recommended)
 

@@ -8,6 +8,11 @@ add_library(czx_platform STATIC
 target_link_libraries(czx_platform PUBLIC czx_runtime)
 target_compile_definitions(czx_platform PUBLIC CZX_BACKEND_WEB=1)
 
+# Bracket the libretro core on the link line; see src/platform/web/core_data_mark.c.
+add_library(czx_core_data_begin STATIC src/platform/web/core_data_mark.c)
+target_compile_definitions(czx_core_data_begin PRIVATE CZX_CORE_DATA_BEGIN=1)
+add_library(czx_core_data_end STATIC src/platform/web/core_data_mark.c)
+
 # czx_add_web_executable(<name> [CORE_ID <id> CORE_LIB <archive>] [PRELOAD <src@dst>...])
 function(czx_add_web_executable name)
     cmake_parse_arguments(ARG "" "CORE_ID;CORE_LIB" "PRELOAD" ${ARGN})
@@ -16,7 +21,20 @@ function(czx_add_web_executable name)
         target_compile_definitions(${name} PRIVATE CZX_LINKED_CORE_ID="${ARG_CORE_ID}")
         set_property(TARGET ${name} APPEND PROPERTY LINK_DEPENDS "${ARG_CORE_LIB}")
     endif()
-    target_link_libraries(${name} PRIVATE czx_platform czx_runtime ${ARG_CORE_LIB} idbfs.js)
+    target_link_libraries(${name} PRIVATE czx_platform czx_runtime)
+    if(ARG_CORE_ID)
+        # --whole-archive pulls everything in at this point, keeping the core between the
+        # markers. Archive paths, not targets, so that CMake cannot reorder them.
+        add_dependencies(${name} czx_core_data_begin czx_core_data_end)
+        target_link_libraries(${name} PRIVATE
+            -Wl,--whole-archive
+            $<TARGET_FILE:czx_core_data_begin>
+            "${ARG_CORE_LIB}"
+            $<TARGET_FILE:czx_core_data_end>
+            -Wl,--no-whole-archive
+        )
+    endif()
+    target_link_libraries(${name} PRIVATE idbfs.js)
     target_link_options(${name} PRIVATE
         -sMODULARIZE=1
         -sEXPORT_NAME=createCzx
@@ -38,13 +56,16 @@ endfunction()
 
 czx_add_web_executable(czx-base)
 
-set(CZX_WEB_BLUEMSX_LIB "" CACHE FILEPATH "blueMSX libretro static archive built with Emscripten")
-set(CZX_WEB_BLUEMSX_DATA "" CACHE PATH "Staged open-source blueMSX data (scripts/stage-bluemsx-data.sh)")
-if(CZX_WEB_BLUEMSX_LIB)
-    # Mounted where the device package installs it, so libretro_core.cpp seeds it unchanged.
+set(CZX_WEB_CORE_DIR "" CACHE PATH "Directory holding <id>/lib<id>.a libretro archives and bluemsx-data (scripts/build-web.sh)")
+if(CZX_WEB_CORE_DIR)
+    # Data is mounted where the device package installs it, so libretro_core.cpp seeds it unchanged.
     czx_add_web_executable(czx-bluemsx
         CORE_ID bluemsx
-        CORE_LIB "${CZX_WEB_BLUEMSX_LIB}"
-        PRELOAD "${CZX_WEB_BLUEMSX_DATA}@/usr/share/APPLaunch/share/czx/bluemsx"
+        CORE_LIB "${CZX_WEB_CORE_DIR}/bluemsx/libbluemsx.a"
+        PRELOAD "${CZX_WEB_CORE_DIR}/bluemsx-data@/usr/share/APPLaunch/share/czx/bluemsx"
+    )
+    czx_add_web_executable(czx-quasi88
+        CORE_ID quasi88
+        CORE_LIB "${CZX_WEB_CORE_DIR}/quasi88/libquasi88.a"
     )
 endif()

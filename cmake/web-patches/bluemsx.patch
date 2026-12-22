@@ -1,0 +1,11 @@
+--- a/Src/Board/Machine.c
++++ b/Src/Board/Machine.c
+@@ -1304,7 +1304,7 @@
+         }
+ 
+         if (machine->slotInfo[i].romType == ROM_TURBORTIMER) {
+-            success &= romMapperTurboRTimerCreate(0);
++            success &= romMapperTurboRTimerCreate();
+             continue;
+         }
+ 

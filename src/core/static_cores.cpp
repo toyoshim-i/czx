@@ -14,6 +14,7 @@ namespace {
 
 // Libretro cores shipped by scripts/build-web.sh, in launcher order.
 constexpr StaticCoreInfo kStaticCores[] = {
+    {"quasi88", "PC-8801 (QUASI88)", "d88|m3u|t88|cmt", 2u, "quasi88"},
     {"bluemsx", "MSX (blueMSX)", "rom|ri|mx1|mx2|dsk|col|sg|sc|sf|cas|m3u", 1u, "bluemsx"},
 };
 constexpr size_t kStaticCoreCount = std::size(kStaticCores);

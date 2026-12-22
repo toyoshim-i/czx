@@ -21,6 +21,9 @@ struct StaticCoreInfo {
 struct LinkedLibretroCore {
     const char* id;
     void* (*find_symbol)(const char* name);
+    // Puts the core's globals back to their program-start values, as dlclose() followed by
+    // dlopen() would. Cores rely on this: retro_deinit() leaves stale state behind.
+    void (*reload)();
 };
 
 // Defined once per executable. Returns nullptr when no libretro core is linked in.

@@ -29,6 +29,10 @@ constexpr StaticCoreInfo kStaticCores[] = {
     {"efm77av40", "FM77AV40 (eFM77AV40)", "d77|77d|d88|2d|t77|wav|m3u", 2u, "fm7"},
     {"vice_x64", "C64 (VICE x64)", kC64Extensions, 1u, "c64"},
     {"vice_x64sc", "C64 (VICE x64sc)", kC64Extensions, 1u, "c64"},
+    {"np2kai", "PC-9801 (NP2kai)",
+     "d88|88d|d98|98d|fdi|xdf|hdm|dup|2hd|tfd|nfd|hd4|hd5|hd9|fdd|h01|hdb|ddb|dd6|dcp|dcu|flp|img|ima|bin|fim|"
+     "thd|nhd|hdi|vhd|slh|hdn|cmd",
+     2u, "np2kai"},
 };
 constexpr size_t kStaticCoreCount = std::size(kStaticCores);
 

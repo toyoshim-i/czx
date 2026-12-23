@@ -1,7 +1,7 @@
 'use strict';
 
 const DATA_DIR = '/home/web/czx';
-const CORE_MODULES = ['quasi88', 'bluemsx', 'emuz700', 'efm7', 'efm77av', 'efm77av40', 'vice_x64', 'vice_x64sc'];  // cores with their own czx-<core>.wasm; others are in czx-base
+const CORE_MODULES = ['quasi88', 'bluemsx', 'emuz700', 'efm7', 'efm77av', 'efm77av40', 'vice_x64', 'vice_x64sc', 'np2kai'];  // cores with their own czx-<core>.wasm; others are in czx-base
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas');
 let czx = null;       // Emscripten module once main() is running
@@ -116,7 +116,7 @@ function initAudio(module, rate, ring, frames, readPos, writePos) {
       processorOptions: { memory: module.HEAPU8.buffer, ring, frames, readPos, writePos },
     });
     current.node.connect(ctx.destination);
-  }).catch((e) => say(`No sound: ${e.message}`));
+  }).catch((e) => { if (audio === current) say(`No sound: ${e.message}`); });
 }
 
 function resumeAudio() {

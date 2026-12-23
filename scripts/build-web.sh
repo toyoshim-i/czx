@@ -12,7 +12,7 @@ NPROC="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
 command -v emcc >/dev/null || { echo "ERROR: emcc not found. Activate the Emscripten SDK first." >&2; exit 1; }
 
 # AppleWin only provides the bundled zlib. Checked-out submodules are never touched.
-for sub in AppleWin munt blueMSX-libretro quasi88-libretro takeda-cscp-emulators vice-libretro; do
+for sub in AppleWin munt blueMSX-libretro quasi88-libretro takeda-cscp-emulators vice-libretro NP2kai; do
     [ -e "$ROOT_DIR/third_party/$sub/.git" ] || \
         git -C "$ROOT_DIR" submodule update --init --depth 1 "third_party/$sub"
 done
@@ -89,6 +89,19 @@ for emu in x64 x64sc; do
         build_core "vice_$emu" "$ROOT_DIR/third_party/vice-libretro" "$ROOT_DIR/cmake/vice_no_roms" \
         EMUTYPE="$emu" fpic= LDFLAGS=-r
 done
+# NP2kai: same MIDI bridge as the device build. The CPU core uses setjmp, hence -fwasm-exceptions.
+mkdir -p "$BUILD_DIR"
+NP2KAI_SRC="$ROOT_DIR/third_party/NP2kai"
+NP2KAI_MIDI="$BUILD_DIR/np2kai_midi_bridge.o"
+emcc -pthread -fwasm-exceptions -O3 -D__LIBRETRO__ -DEMSCRIPTEN -I"$NP2KAI_SRC/sdl" -I"$NP2KAI_SRC" \
+    -I"$NP2KAI_SRC/sdl/libretro" -I"$NP2KAI_SRC/sdl/libretro/libretro-common/include" \
+    -c "$ROOT_DIR/cmake/np2kai_czx/midi_bridge.c" -o "$NP2KAI_MIDI"
+CFLAGS="-O3 -Wno-incompatible-pointer-types -Wno-implicit-function-declaration" CXXFLAGS="-O3 -include cstdlib" \
+    build_core np2kai "$NP2KAI_SRC" "$ROOT_DIR/cmake/np2kai_czx" -C sdl -f Makefile.libretro \
+    CC="emcc -pthread -fwasm-exceptions" CXX="$CXX_WEB -fwasm-exceptions" \
+    TARGET=../libnp2kai.a LD="$CXX_WEB -r" LINKOUT="-o " \
+    LDFLAGS="$NP2KAI_MIDI -Wl,--wrap=pccore_reset -Wl,--wrap=commng_create" \
+    NP2KAI_VERSION=rev.22 NP2KAI_HASH="$(git -C "$NP2KAI_SRC" rev-parse --short HEAD)"
 build_cscp_core emuz700 "$ROOT_DIR/cmake/emuz700_czx"
 build_cscp_core efm7 "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM7
 build_cscp_core efm77av "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM77AV

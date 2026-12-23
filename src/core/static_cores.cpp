@@ -4,6 +4,7 @@
 
 #include <emscripten.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -17,6 +18,9 @@ constexpr StaticCoreInfo kStaticCores[] = {
     {"quasi88", "PC-8801 (QUASI88)", "d88|m3u|t88|cmt", 2u, "quasi88"},
     {"bluemsx", "MSX (blueMSX)", "rom|ri|mx1|mx2|dsk|col|sg|sc|sf|cas|m3u", 1u, "bluemsx"},
     {"emuz700", "MZ-700 (EmuZ-700)", "mzt|mzf|m12|wav|cas|tap|t77|q20|d88|2d", 1u, "emuz700"},
+    {"efm7", "FM-7 (eFM-7)", "d77|77d|d88|2d|t77|wav|m3u", 2u, "fm7"},
+    {"efm77av", "FM77AV (eFM77AV)", "d77|77d|d88|2d|t77|wav|m3u", 2u, "fm7"},
+    {"efm77av40", "FM77AV40 (eFM77AV40)", "d77|77d|d88|2d|t77|wav|m3u", 2u, "fm7"},
 };
 constexpr size_t kStaticCoreCount = std::size(kStaticCores);
 
@@ -73,7 +77,10 @@ void register_static_cores(CoreRegistry& registry) {
 }
 
 const char* static_machine_for_media(const std::string& filename) {
-    for (const std::string& id : candidate_core_ids_for_media(filename)) {
+    const std::vector<std::string> ids = candidate_core_ids_for_media(filename);
+    const LinkedLibretroCore* linked = linked_libretro_core();
+    if (linked && std::find(ids.begin(), ids.end(), linked->id) != ids.end()) return static_linked_machine();
+    for (const std::string& id : ids) {
         if (id == "g800") return "g800";
         for (const StaticCoreInfo& info : kStaticCores) {
             if (id == info.id) return info.machine_id;

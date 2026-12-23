@@ -28,7 +28,7 @@ struct AppConfig {
     std::string core_spec;  // Empty = auto-detect from media, else default core
     std::string media_path;
     std::string media2_path;
-    std::string launch_target;  // Launcher target id to start immediately with its saved media
+    std::string launch_target;  // Launcher target or core id to start immediately with its saved media
     std::string core_dir;
     std::string data_dir;
     uint32_t preset_index = 0;

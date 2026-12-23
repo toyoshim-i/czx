@@ -32,6 +32,7 @@ const LinkedLibretroCore* linked_libretro_core() noexcept;
 void register_static_cores(CoreRegistry& registry);
 
 // Machine id owning `filename` among the cores available in this build, or nullptr.
+// The linked core comes first: several machines share extensions such as .d88.
 const char* static_machine_for_media(const std::string& filename);
 
 // Machine id of the libretro core linked into this executable, or nullptr.

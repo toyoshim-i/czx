@@ -12,9 +12,9 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 
 ## Use
 
-- **Import files** (or drag and drop) adds ROMs, matched by SHA-1, and media. While a machine is running, a file with one of its ROM names (see that machine's page) is accepted even if its SHA-1 is unknown. Files and saves stay in this browser (IndexedDB) and are never uploaded.
+- **Import files** (or drag and drop) adds ROMs, matched by SHA-1, and media. While a machine is running, a file with one of its ROM names (see that machine's page) is accepted even if its SHA-1 is unknown, and media types shared by several machines (such as `.d88`) go to it. Files and saves stay in this browser (IndexedDB) and are never uploaded.
 - Keyboard shortcuts are the same as on the device (`Alt + 4…8`). Gamepads work too.
-- `?core=<target>` starts a target directly; `?lcd` uses the 320×170 Cardputer Zero display modes.
+- `?core=<id>` starts a target or core directly (e.g. `fm7`, `efm77av`); `?lcd` uses the 320×170 Cardputer Zero display modes.
 
 ## How it differs from the device build
 

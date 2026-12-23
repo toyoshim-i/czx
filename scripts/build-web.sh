@@ -80,6 +80,9 @@ CFLAGS="-O3 -Wno-incompatible-pointer-types -Wno-implicit-function-declaration" 
     build_core quasi88 "$ROOT_DIR/third_party/quasi88-libretro" "$ROOT_DIR/cmake/quasi88_czx" \
     -f "$ROOT_DIR/cmake/quasi88_czx/Makefile.czx"
 build_cscp_core emuz700 "$ROOT_DIR/cmake/emuz700_czx"
+build_cscp_core efm7 "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM7
+build_cscp_core efm77av "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM77AV
+build_cscp_core efm77av40 "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM77AV40
 "$ROOT_DIR/scripts/stage-bluemsx-data.sh" \
     "$ROOT_DIR/third_party/blueMSX-libretro/system/bluemsx" "$BUILD_DIR/bluemsx-data"
 

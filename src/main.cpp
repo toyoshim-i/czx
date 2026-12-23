@@ -19,7 +19,7 @@ void print_usage(const char* prog) {
         "Usage: %s [options] [media_file] [media_file2]\n"
         "  --core <id|path.so>           Initial core (auto-detected from media if omitted;\n"
         "                                e.g. applewin, vice_x64, quasi88, np2kai, bluemsx, emuz700, msx68k, g800, test_pattern)\n"
-        "  --launch <target>             Launch a launcher target (e.g. bluemsx, c64) with its saved media\n"
+        "  --launch <target>             Launch a launcher target or core (e.g. c64, efm77av) with its saved media\n"
         "  --media <path>                Disk, tape, PRG, or cart image to load (Drive 1 / FDD 0)\n"
         "  --media2 <path>               Second disk image to load (Drive 2 / FDD 1 / HDD)\n"
         "  --core-dir <dir>              Additional directory to scan for *_libretro.so cores\n"

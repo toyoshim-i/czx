@@ -3265,8 +3265,21 @@ int EmulatorApp::run() {
         int focus_idx = find_target_index_by_id(targets_, launcher_state_.last_target_id);
         if (focus_idx < 0) focus_idx = 0;
         enter_launcher(focus_idx);
-        if (const int idx = find_target_index_by_id(targets_, cfg_.launch_target); idx >= 0) {
-            (void)launch_target(idx);
+        int launch_idx = find_target_index_by_id(targets_, cfg_.launch_target);
+        for (size_t i = 0; launch_idx < 0 && i < registry_.count(); ++i) {
+            // A core id also selects the variant, e.g. efm7 is the FM-7 model of target fm7.
+            const auto* api = registry_.get(i);
+            const auto* desc = (api && api->get_desc) ? api->get_desc(api) : nullptr;
+            if (!desc || !desc->id || cfg_.launch_target != desc->id) continue;
+            int variant = 0;
+            launch_idx = find_target_index_for_core_index(targets_, static_cast<int>(i), &variant);
+            if (launch_idx >= 0) {
+                target_saved_state(launch_idx).variant_id =
+                    targets_[static_cast<size_t>(launch_idx)].variant_id(variant);
+            }
+        }
+        if (launch_idx >= 0) {
+            (void)launch_target(launch_idx);
         }
     } else {
         const bool activated = (cfg_.headless_frames == 0)

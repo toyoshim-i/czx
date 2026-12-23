@@ -19,8 +19,9 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 - `?core=<id>` starts a target or core directly (e.g. `fm7`, `efm77av`); `?lcd` uses the 320×170 Cardputer Zero display modes.
 
 - Disk writes are saved about a second after the disk goes idle; wait that long before closing the tab.
-- C64 **Accuracy: CycleAccurate** (x64sc) needs about four times the CPU of **Fast** (x64); prefer Fast on slower machines.
+- C64 **Accuracy: CycleAccurate** (x64sc) needs much more CPU than **Fast** (x64); prefer Fast on slower machines.
 - Apple II: floppies are write-protected (AppleWin's default; there is no way to edit `applewin.cfg` here). Writes to `.hdv` images are saved. To boot one, also import `HDC-SmartPort.bin`.
+- IBM PC / DOS: there is no recompiler for WebAssembly, so the CPU is interpreted and demanding games run slower than on native builds. SoundFonts (`.sf2`) cannot be imported.
 
 ## How it differs from the device build
 

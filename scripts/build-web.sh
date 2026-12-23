@@ -12,7 +12,7 @@ NPROC="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
 command -v emcc >/dev/null || { echo "ERROR: emcc not found. Activate the Emscripten SDK first." >&2; exit 1; }
 
 # Checked-out submodules are never touched. AppleWin also provides the bundled zlib.
-for sub in AppleWin munt blueMSX-libretro quasi88-libretro takeda-cscp-emulators vice-libretro NP2kai; do
+for sub in AppleWin munt blueMSX-libretro quasi88-libretro takeda-cscp-emulators vice-libretro NP2kai dosbox-pure; do
     [ -e "$ROOT_DIR/third_party/$sub/.git" ] || \
         git -C "$ROOT_DIR" submodule update --init --depth 1 "third_party/$sub"
 done
@@ -134,6 +134,11 @@ CFLAGS="-O3 -Wno-incompatible-pointer-types -Wno-implicit-function-declaration" 
     TARGET=../libnp2kai.a LD="$CXX_WEB -r" LINKOUT="-o " \
     LDFLAGS="$NP2KAI_MIDI -Wl,--wrap=pccore_reset -Wl,--wrap=commng_create" \
     NP2KAI_VERSION=rev.22 NP2KAI_HASH="$(git -C "$NP2KAI_SRC" rev-parse --short HEAD)"
+# DOSBox Pure: setting CFLAGS here replaces all of the makefile's own. There is no recompiler for
+# WebAssembly, so it runs the interpreting CPU core.
+build_core dosbox_pure "$ROOT_DIR/third_party/dosbox-pure" "" \
+    CXX="$CXX_WEB -fwasm-exceptions" OUTNAME=libdosbox_pure.a LDFLAGS=-r LDLIBS= STRIP=true \
+    CFLAGS="-DNDEBUG -O3 -std=gnu++11 -Wno-address-of-packed-member -Wno-format -Wno-switch -D__LIBRETRO__ -Iinclude -D_FILE_OFFSET_BITS=64 -include new -DMT32Emu=DbpMT32Emu -Dmachine=dbp_machine"
 build_cscp_core emuz700 "$ROOT_DIR/cmake/emuz700_czx"
 build_cscp_core efm7 "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM7
 build_cscp_core efm77av "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM77AV

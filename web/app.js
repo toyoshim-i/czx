@@ -1,14 +1,18 @@
 'use strict';
 
 const DATA_DIR = '/home/web/czx';
-const CORE_MODULES = ['quasi88', 'bluemsx', 'emuz700', 'efm7', 'efm77av', 'efm77av40', 'vice_x64', 'vice_x64sc', 'np2kai'];  // cores with their own czx-<core>.wasm; others are in czx-base
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas');
 let czx = null;       // Emscripten module once main() is running
 let audio = null;     // { ctx, node, rate }
 
 function say(text) { $('message').textContent = text; }
-function overlay(text) { $('overlay').textContent = text; $('overlay').hidden = !text; }
+function overlay(text) {
+  $('overlay-text').textContent = text;
+  $('overlay').hidden = !text;
+  $('progress').hidden = true;
+  $('overlay-actions').hidden = true;
+}
 
 // ---- Cross-origin isolation / updates ----
 
@@ -25,14 +29,7 @@ async function prepareServiceWorker() {
     if (self.crossOriginIsolated) return null;  // offline, already installed
     throw e;
   });
-  if (reg && reg.waiting && sw.controller) {
-    // An update finished downloading earlier; switch before any wasm is loaded.
-    const changed = once(sw, 'controllerchange');
-    reg.waiting.postMessage('activate');
-    await changed;
-    location.reload();
-    return false;
-  }
+  if (reg) watchForUpdate(reg);
   if (self.crossOriginIsolated) return true;
   overlay('Preparing for offline use…');
   if (!sw.controller) {
@@ -52,6 +49,131 @@ async function prepareServiceWorker() {
   sessionStorage.czxReloaded = '1';
   location.reload();
   return false;
+}
+
+// A new version is downloaded next to the running one and takes over when every czx tab is
+// closed, on a core switch, or through the Update button. Do not switch during startup: Chrome
+// holds the new worker back for 30 seconds when the page has just been loaded by the old one.
+function watchForUpdate(reg) {
+  const check = () => { $('update').hidden = !(reg.waiting && navigator.serviceWorker.controller); };
+  reg.addEventListener('updatefound', () => reg.installing.addEventListener('statechange', check));
+  check();
+}
+
+// Call right before navigating.
+async function activateUpdate() {
+  const sw = navigator.serviceWorker;
+  const reg = await sw?.getRegistration();
+  if (!reg || !reg.waiting) return;
+  const changed = once(sw, 'controllerchange');
+  reg.waiting.postMessage('activate');
+  await Promise.race([changed, new Promise((r) => setTimeout(r, 2000))]);
+}
+
+// ---- Core modules ----
+// The service worker precaches only the launcher and built-in cores. The other cores, listed
+// with size and hash in modules.js (CORE_FILES), are downloaded when first launched.
+
+const MODULE_CACHE = 'czx-modules';  // also in sw.js
+const moduleUrl = (file) => `${file.name}?v=${file.hash}`;
+
+class StaleError extends Error {}
+
+async function fetchModuleFile(file, state) {
+  const res = await fetch(moduleUrl(file), { cache: 'no-cache' });
+  if (res.status === 404) throw new StaleError(`${file.name} is missing on the server.`);
+  if (!res.ok) throw new Error(`The server answered ${res.status}.`);
+  const data = new Uint8Array(file.size);
+  const reader = res.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (state.bytes + value.length > file.size) throw new StaleError(`${file.name} has changed.`);
+    data.set(value, state.bytes);
+    state.bytes += value.length;
+  }
+  // The server may already have a newer build that does not match this page.
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  const hash = Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+  if (!hash.startsWith(file.hash)) throw new StaleError(`${file.name} has changed.`);
+  const cache = await caches.open(MODULE_CACHE);
+  await cache.put(moduleUrl(file), new Response(data, { headers: { 'Content-Type': res.headers.get('Content-Type') || '' } }));
+}
+
+async function missingFiles(core) {
+  const cache = await caches.open(MODULE_CACHE);
+  const missing = [];
+  for (const file of CORE_FILES[core] || []) {
+    if (!await cache.match(moduleUrl(file))) missing.push(file);
+  }
+  return missing;
+}
+
+// Resolves once `core` can be started, showing a progress bar while it downloads. Resolves to
+// false if the user prefers the launcher after a failure.
+async function waitForCore(core) {
+  for (;;) {
+    const files = await missingFiles(core);
+    if (!files.length) return true;
+    const total = files.reduce((n, f) => n + f.size, 0);
+    const mb = (n) => (n / 1048576).toFixed(1);
+    const entries = files.map((file) => {
+      const entry = { bytes: 0 };
+      entry.promise = fetchModuleFile(file, entry);
+      return entry;
+    });
+    const bar = $('progress');
+    const show = () => {
+      const bytes = entries.reduce((n, e) => n + e.bytes, 0);
+      overlay(`Downloading ${core}…\n${mb(bytes)} / ${mb(total)} MB`);
+      bar.max = total;
+      bar.value = bytes;
+      bar.hidden = false;
+    };
+    show();
+    const timer = setInterval(show, 100);
+    const results = await Promise.allSettled(entries.map((e) => e.promise));
+    clearInterval(timer);
+    const failure = results.find((r) => r.status === 'rejected');
+    if (!failure) {
+      overlay('Loading…');
+      return true;
+    }
+    if (failure.reason instanceof StaleError && await updateReady()) {
+      await activateUpdate();
+      location.replace(`?core=${encodeURIComponent(core)}`);
+      return new Promise(() => {});
+    }
+    overlay(`Could not download ${core}.\n${navigator.onLine ? failure.reason.message : 'You are offline.'}`);
+    $('overlay-actions').hidden = false;
+    const retry = await Promise.race([
+      once($('retry'), 'click').then(() => true),
+      once($('to-launcher'), 'click').then(() => false),
+    ]);
+    if (!retry) return false;
+  }
+}
+
+// Looks for a newer published version; true once it is installed and waiting.
+async function updateReady() {
+  const reg = await navigator.serviceWorker?.getRegistration();
+  if (!reg) return false;
+  await reg.update().catch(() => {});
+  const worker = reg.installing;
+  if (worker) {
+    overlay('Updating czx…');
+    await new Promise((r) => worker.addEventListener('statechange', () => { if (worker.state !== 'installing') r(); }));
+  }
+  return !!reg.waiting;
+}
+
+// Drops files left over from older versions.
+async function cleanModuleCache() {
+  const cache = await caches.open(MODULE_CACHE);
+  const current = new Set(Object.values(CORE_FILES).flat().map((f) => new URL(moduleUrl(f), location.href).href));
+  for (const req of await cache.keys()) {
+    if (!current.has(req.url)) await cache.delete(req);
+  }
 }
 
 // ---- Storage ----
@@ -258,6 +380,7 @@ async function onExit(module) {
   czx = null;
   await syncfs(module.FS, false).catch((e) => console.error(e));
   if (module.czxNextCore) {
+    await activateUpdate();
     location.replace(`?core=${encodeURIComponent(module.czxNextCore)}`);
   } else {
     overlay('czx has quit. Reload the page to start again.');
@@ -274,13 +397,17 @@ async function boot() {
   const args = ['--data-dir', DATA_DIR];
   if (params.has('lcd')) args.push('--lcd');
   if (core) args.push('--launch', core);
+  const isModule = Object.hasOwn(CORE_FILES, core);
+  if (isModule && !await waitForCore(core)) return location.replace(location.pathname);
   // A manual reload should come back to the launcher.
   history.replaceState(null, '', location.pathname);
 
-  const name = CORE_MODULES.includes(core) ? `czx-${core}` : 'czx-base';
+  const name = isModule ? `czx-${core}` : 'czx-base';
+  const versions = new Map((CORE_FILES[isModule ? core : ''] || []).map((f) => [f.name, moduleUrl(f)]));
+  const locate = (file) => versions.get(file) || file;
   await new Promise((ok, fail) => {
     const s = document.createElement('script');
-    s.src = `${name}.js`;
+    s.src = locate(`${name}.js`);
     s.onload = ok;
     s.onerror = () => fail(new Error(`Could not load ${name}.js`));
     document.head.append(s);
@@ -289,6 +416,7 @@ async function boot() {
   const module = {
     arguments: args,
     canvas,
+    locateFile: locate,
     preRun: [mountData],
     czxAudioInit: (...a) => initAudio(module, ...a),
     onAbort: (why) => { czx = null; overlay(`czx stopped unexpectedly.\n${why}\nReload the page to restart.`); },
@@ -307,11 +435,13 @@ async function boot() {
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
   canvas.addEventListener('webglcontextrestored', () => czx && czx._czx_web_gl_restored());
   requestAnimationFrame(frame);
+  cleanModuleCache().catch(() => {});
 }
 
 bindKeyboard();
 bindButtons();
 bindMouse();
 bindImport();
+$('update').addEventListener('click', async () => { await activateUpdate(); location.reload(); });
 addEventListener('pointerdown', resumeAudio);
 boot().catch((e) => { console.error(e); overlay(e.message || String(e)); });

@@ -13,6 +13,8 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 ## Use
 
 - **Import files** (or drag and drop) adds ROMs, matched by SHA-1, and media. While a machine is running, a file with one of its ROM names (see that machine's page) is accepted even if its SHA-1 is unknown, and media types shared by several machines (such as `.d88`) go to it. Files and saves stay in this browser (IndexedDB) and are never uploaded.
+- The first visit downloads only the launcher and the built-in cores (about 1.6 MB). Each other machine (2–5 MB) is downloaded, with a progress bar, the first time it is launched; after that it also works offline.
+- **Update** appears when a new version has been downloaded. It is also applied when you switch machines or close every czx tab.
 - Keyboard shortcuts are the same as on the device (`Alt + 4…8`). Gamepads work too.
 - `?core=<id>` starts a target or core directly (e.g. `fm7`, `efm77av`); `?lcd` uses the 320×170 Cardputer Zero display modes.
 
@@ -29,6 +31,7 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 | Video | The worker publishes frames to shared memory; the page draws them with `Gles2Presenter` from `requestAnimationFrame`. |
 | Audio | Shared ring buffer read by an AudioWorklet. |
 | Storage | IDBFS saves a file only when it is closed, but cores keep disk images open, so `web/app.js` also saves after writes. The CSCP cores write images only on eject; `cmake/cscp_web/disk_flush.h` does it whenever the drives go idle. |
+| Downloads | `web/sw.js` precaches everything except the per-core files. `web/app.js` fetches those on launch, checks them against the hashes in the generated `modules.js`, and refetches only changed files after an update. |
 | Headers | `web/sw.js` adds the COOP/COEP headers needed for shared memory, which GitHub Pages cannot send. The first visit therefore reloads once. |
 
 ## Adding a libretro core
@@ -37,4 +40,4 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
    WebAssembly traps on calls with mismatched arguments: fix any `function signature mismatch` linker warning with `cmake/web-patches/<id>.patch`, which is applied to the build copy only.
    A closed tab is a power cut: check that disk writes survive a reload.
 2. Add a `czx_add_web_executable()` call in `cmake/web.cmake`.
-3. Add it to `kStaticCores` in `src/core/static_cores.cpp` and `CORE_MODULES` in `web/app.js`.
+3. Add it to `kStaticCores` in `src/core/static_cores.cpp`.

@@ -3,6 +3,7 @@
 const VERSION = '@CZX_WEB_VERSION@';  // replaced by scripts/build-web.sh
 const ASSETS = ['./', @CZX_WEB_ASSETS@];
 const CACHE = `czx-${VERSION}`;
+const MODULE_CACHE = 'czx-modules';  // filled by app.js, which also removes old entries
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) =>
@@ -12,7 +13,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     for (const key of await caches.keys()) {
-      if (key.startsWith('czx-') && key !== CACHE) await caches.delete(key);
+      if (key.startsWith('czx-') && key !== CACHE && key !== MODULE_CACHE) await caches.delete(key);
     }
     await self.clients.claim();
   })());
@@ -35,7 +36,8 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const hit = await cache.match(e.request, { ignoreSearch: true });
+    const hit = await cache.match(e.request, { ignoreSearch: true }) ||
+      await (await caches.open(MODULE_CACHE)).match(e.request);
     return isolated(hit || await fetch(e.request));
   })());
 });

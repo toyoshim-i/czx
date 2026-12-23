@@ -16,11 +16,19 @@
   <button data-combo="AltLeft Digit8">Menu</button>
   <button data-combo="AltLeft Digit7">Input mode</button>
   <button id="fullscreen">Full screen</button>
+  <button id="update" hidden>Update</button>
   <span id="message" role="status"></span>
 </header>
 <main id="stage">
   <canvas id="canvas" tabindex="0" aria-label="Emulator screen"></canvas>
-  <div id="overlay">Loading…</div>
+  <div id="overlay">
+    <div id="overlay-text">Loading…</div>
+    <progress id="progress" aria-label="Download progress" hidden></progress>
+    <div id="overlay-actions" hidden>
+      <button id="retry">Try again</button>
+      <button id="to-launcher">Back to launcher</button>
+    </div>
+  </div>
 </main>
 <div id="pad" aria-label="Touch controls">
   <div class="dpad">
@@ -36,6 +44,7 @@
   </div>
 </div>
 <input id="files" type="file" multiple hidden>
+<script src="modules.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

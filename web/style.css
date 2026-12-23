@@ -19,10 +19,12 @@ button:focus-visible { outline: 2px solid #78e1ff; }
 #stage { position: relative; flex: 1; min-height: 0; }
 #canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; touch-action: none; }
 #overlay {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 1em;
+  align-items: center; justify-content: center;
   text-align: center; padding: 1em; white-space: pre-line; background: #000;
 }
 #overlay[hidden] { display: none; }
+#overlay progress { width: min(20em, 80%); accent-color: #78e1ff; }
 #pad { display: none; justify-content: space-between; align-items: center; padding: 10px 16px; background: #0d131c; }
 @media (pointer: coarse) { #pad { display: flex; } }
 #pad button { min-width: 52px; min-height: 48px; touch-action: none; }

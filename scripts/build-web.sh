@@ -11,7 +11,7 @@ NPROC="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
 
 command -v emcc >/dev/null || { echo "ERROR: emcc not found. Activate the Emscripten SDK first." >&2; exit 1; }
 
-# AppleWin only provides the bundled zlib. Checked-out submodules are never touched.
+# Checked-out submodules are never touched. AppleWin also provides the bundled zlib.
 for sub in AppleWin munt blueMSX-libretro quasi88-libretro takeda-cscp-emulators vice-libretro NP2kai; do
     [ -e "$ROOT_DIR/third_party/$sub/.git" ] || \
         git -C "$ROOT_DIR" submodule update --init --depth 1 "third_party/$sub"
@@ -77,6 +77,36 @@ build_cscp_core() {
     echo "$rev" > "$dir/.rev"
 }
 
+build_applewin() {
+    local src="$ROOT_DIR/third_party/AppleWin"
+    local dir="$BUILD_DIR/applewin"
+    local patch="$ROOT_DIR/cmake/web-patches/applewin.patch"
+    local flags="-pthread -fwasm-exceptions"
+    local rev
+    rev="$(git -C "$src" rev-parse HEAD; emcc --version | head -n 1; echo "$flags"
+           cat "$patch" "$ROOT_DIR/cmake/applewin_web.cmake" "$ROOT_DIR"/cmake/applewin_no_roms/* | sha256sum)"
+    if [ "$(cat "$dir/.rev" 2>/dev/null)" = "$rev" ]; then
+        return
+    fi
+    echo "Building applewin..."
+    rm -rf "$dir"
+    mkdir -p "$dir/src"
+    git -C "$src" archive HEAD | tar -x -C "$dir/src"  # its CMakeLists.txt writes to the source tree
+    patch -d "$dir/src" -p1 < "$patch"
+    emcmake cmake -Wno-dev -S "$dir/src" -B "$dir/build" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_PROJECT_applewin_INCLUDE="$ROOT_DIR/cmake/applewin_web.cmake" \
+        -DCMAKE_C_FLAGS="$flags -I$dir/src/zlib" \
+        -DCMAKE_CXX_FLAGS="$flags -fno-c++-static-destructors -include cstdlib" \
+        -DBUILD_LIBRETRO=ON -DBUILD_APPLEN=OFF -DBUILD_SA2=OFF -DBUILD_QAPPLE=OFF \
+        -DENABLE_NETWORKING=OFF -DSTATIC_LINKING=OFF
+    SOURCE_DATE_EPOCH="$(git -C "$src" log -1 --format=%ct)" \
+        cmake --build "$dir/build" --target applewin_libretro -j"$NPROC"
+    find "$dir/build" -name '*.a' -print0 | xargs -0 sh -c \
+        'out="$1"; shift; em++ -r -pthread -o "$out" -Wl,--whole-archive "$@"' sh "$dir/libapplewin.a"
+    echo "$rev" > "$dir/.rev"
+}
+
 # EXTRA_INCLUDES lands after the makefile's own -flto. LTO would merge the core's data with
 # everything else, and linked_core.cpp must be able to reset the core's part on its own.
 build_core bluemsx "$ROOT_DIR/third_party/blueMSX-libretro" "" -f Makefile.libretro \
@@ -108,6 +138,7 @@ build_cscp_core emuz700 "$ROOT_DIR/cmake/emuz700_czx"
 build_cscp_core efm7 "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM7
 build_cscp_core efm77av "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM77AV
 build_cscp_core efm77av40 "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM77AV40
+build_applewin
 "$ROOT_DIR/scripts/stage-bluemsx-data.sh" \
     "$ROOT_DIR/third_party/blueMSX-libretro/system/bluemsx" "$BUILD_DIR/bluemsx-data"
 

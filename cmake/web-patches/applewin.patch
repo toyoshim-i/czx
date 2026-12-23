@@ -1,0 +1,22 @@
+--- a/source/frontends/common2/gnuframe.cpp
++++ b/source/frontends/common2/gnuframe.cpp
+@@ -34,7 +34,8 @@
+             executable = self;
+         }
+ #else
+-        executable = std::filesystem::read_symlink("/proc/self/exe");
++        std::error_code ec; // no such file in a browser; an empty path means "use the current directory"
++        executable = std::filesystem::read_symlink("/proc/self/exe", ec);
+ #endif
+         return executable;
+     }
+--- a/source/linux/libwindows/fileapi.cpp
++++ b/source/linux/libwindows/fileapi.cpp
+@@ -59,6 +59,7 @@
+ 
+     /* write something to file */
+     DWORD byteswritten = fwrite(lpBuffer, 1, nNumberOfBytesToWrite, file_handle.f);
++    fflush(file_handle.f); // closing the tab gives no chance to do it later
+     *lpNumberOfBytesWritten = byteswritten;
+     return nNumberOfBytesToWrite == byteswritten;
+ }

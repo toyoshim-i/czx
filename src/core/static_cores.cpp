@@ -33,6 +33,7 @@ constexpr StaticCoreInfo kStaticCores[] = {
      "d88|88d|d98|98d|fdi|xdf|hdm|dup|2hd|tfd|nfd|hd4|hd5|hd9|fdd|h01|hdb|ddb|dd6|dcp|dcu|flp|img|ima|bin|fim|"
      "thd|nhd|hdi|vhd|slh|hdn|cmd",
      2u, "np2kai"},
+    {"applewin", "Apple II (AppleWin)", "bin|do|dsk|nib|po|gz|woz|zip|2mg|2img|iie|apl|hdv|yaml|m3u", 2u, "apple2"},
 };
 constexpr size_t kStaticCoreCount = std::size(kStaticCores);
 

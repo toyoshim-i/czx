@@ -20,6 +20,7 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 
 - Disk writes are saved about a second after the disk goes idle; wait that long before closing the tab.
 - C64 **Accuracy: CycleAccurate** (x64sc) needs about four times the CPU of **Fast** (x64); prefer Fast on slower machines.
+- Apple II: floppies are write-protected (AppleWin's default; there is no way to edit `applewin.cfg` here). Writes to `.hdv` images are saved. To boot one, also import `HDC-SmartPort.bin`.
 
 ## How it differs from the device build
 

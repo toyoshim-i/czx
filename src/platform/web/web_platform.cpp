@@ -17,6 +17,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <strings.h>
 #include <mutex>
 #include <string>
@@ -425,6 +427,17 @@ EMSCRIPTEN_KEEPALIVE const char* czx_web_import(const char* data_dir, const char
         } else {
             msg = std::string("!") + filename + ": " + err;
         }
+        return msg.c_str();
+    }
+    // Optional ROM that SETUP does not list; ".bin" would make it Apple II media. Needed to boot .hdv.
+    if (strcasecmp(filename, "HDC-SmartPort.bin") == 0) {
+        const std::filesystem::path path = std::filesystem::path(data_dir) / "roms/apple2/HDC-SmartPort.bin";
+        std::error_code ec;
+        std::filesystem::create_directories(path.parent_path(), ec);
+        std::ofstream out(path, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
+        out.close();
+        msg = out ? "ROM: HDC-SmartPort.bin" : std::string("!") + filename + ": write failed";
         return msg.c_str();
     }
     const char* machine = czx::core::static_machine_for_media(filename);

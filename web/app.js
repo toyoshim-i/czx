@@ -1,7 +1,7 @@
 'use strict';
 
 const DATA_DIR = '/home/web/czx';
-const CORE_MODULES = ['quasi88', 'bluemsx', 'emuz700', 'efm7', 'efm77av', 'efm77av40'];  // cores with their own czx-<core>.wasm; others are in czx-base
+const CORE_MODULES = ['quasi88', 'bluemsx', 'emuz700', 'efm7', 'efm77av', 'efm77av40', 'vice_x64', 'vice_x64sc'];  // cores with their own czx-<core>.wasm; others are in czx-base
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas');
 let czx = null;       // Emscripten module once main() is running
@@ -60,13 +60,38 @@ function syncfs(FS, populate) {
   return new Promise((ok, fail) => FS.syncfs(populate, (err) => (err ? fail(err) : ok())));
 }
 
+// autoPersist saves a file when it is closed, but cores keep disk images open for as long as
+// they are inserted. Save shortly after a write too, and at once when the page is hidden.
+function persistOpenFiles(IDBFS, root) {
+  let timer = 0;
+  const save = () => {
+    clearTimeout(timer);
+    timer = 0;
+    IDBFS.queuePersist(root.mount);
+  };
+  const ops = root.node_ops;  // shared by every node of this mount
+  const { mknod } = ops;
+  ops.mknod = (...args) => {
+    const node = mknod(...args);
+    const { write } = node.stream_ops;
+    if (write) {
+      node.stream_ops.write = (...w) => {
+        timer ||= setTimeout(save, 1000);
+        return write(...w);
+      };
+    }
+    return node;
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden && timer) save(); });
+}
+
 function mountData(module) {
   const { FS, IDBFS } = module;
   // By default the database is closed as soon as main() returns, cutting off saves that are
   // still in flight. onExit() below does the final sync, so keep it open.
   IDBFS.quit = () => {};
   FS.mkdirTree(DATA_DIR);
-  FS.mount(IDBFS, { autoPersist: true }, DATA_DIR);
+  persistOpenFiles(IDBFS, FS.mount(IDBFS, { autoPersist: true }, DATA_DIR));
   module.addRunDependency('czx-data');
   syncfs(FS, true)
     .catch((e) => say(`Saved data could not be read: ${e.message || e}`))

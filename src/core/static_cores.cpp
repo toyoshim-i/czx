@@ -7,11 +7,17 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <cstring>
+#include <filesystem>
 
 namespace czx::core {
 
 namespace {
+
+constexpr const char* kC64Extensions =
+    "d64|d71|d80|d81|d82|g64|g41|x64|t64|tap|prg|p00|crt|bin|zip|7z|gz|d6z|d7z|d8z|g6z|g4z|x6z|cmd|m3u|"
+    "vfl|vsf|nib|nbz|d2m|d4m|/|tcrt";
 
 // Libretro cores shipped by scripts/build-web.sh, in launcher order.
 constexpr StaticCoreInfo kStaticCores[] = {
@@ -21,6 +27,8 @@ constexpr StaticCoreInfo kStaticCores[] = {
     {"efm7", "FM-7 (eFM-7)", "d77|77d|d88|2d|t77|wav|m3u", 2u, "fm7"},
     {"efm77av", "FM77AV (eFM77AV)", "d77|77d|d88|2d|t77|wav|m3u", 2u, "fm7"},
     {"efm77av40", "FM77AV40 (eFM77AV40)", "d77|77d|d88|2d|t77|wav|m3u", 2u, "fm7"},
+    {"vice_x64", "C64 (VICE x64)", kC64Extensions, 1u, "c64"},
+    {"vice_x64sc", "C64 (VICE x64sc)", kC64Extensions, 1u, "c64"},
 };
 constexpr size_t kStaticCoreCount = std::size(kStaticCores);
 
@@ -78,8 +86,18 @@ void register_static_cores(CoreRegistry& registry) {
 
 const char* static_machine_for_media(const std::string& filename) {
     const std::vector<std::string> ids = candidate_core_ids_for_media(filename);
-    const LinkedLibretroCore* linked = linked_libretro_core();
-    if (linked && std::find(ids.begin(), ids.end(), linked->id) != ids.end()) return static_linked_machine();
+    // The running core wins, also for formats too generic to identify on their own (zip).
+    if (const LinkedLibretroCore* linked = linked_libretro_core()) {
+        if (std::find(ids.begin(), ids.end(), linked->id) != ids.end()) return static_linked_machine();
+        std::string ext = std::filesystem::path(filename).extension().string();
+        for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (const StaticCoreInfo& info : kStaticCores) {
+            if (ext.size() > 1 && std::strcmp(linked->id, info.id) == 0 &&
+                ("|" + std::string(info.extensions) + "|").find("|" + ext.substr(1) + "|") != std::string::npos) {
+                return info.machine_id;
+            }
+        }
+    }
     for (const std::string& id : ids) {
         if (id == "g800") return "g800";
         for (const StaticCoreInfo& info : kStaticCores) {

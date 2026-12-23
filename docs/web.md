@@ -16,6 +16,9 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 - Keyboard shortcuts are the same as on the device (`Alt + 4…8`). Gamepads work too.
 - `?core=<id>` starts a target or core directly (e.g. `fm7`, `efm77av`); `?lcd` uses the 320×170 Cardputer Zero display modes.
 
+- Disk writes are saved about a second after the core writes to the image. FM-7 and MZ-700 floppies are the exception: those cores write only when the disk is ejected or the machine is closed, so use **Return to Launcher** before closing the tab.
+- C64 **Accuracy: CycleAccurate** (x64sc) needs about four times the CPU of **Fast** (x64); prefer Fast on slower machines.
+
 ## How it differs from the device build
 
 | Topic | Web build |
@@ -25,11 +28,13 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 | Main loop | `EmulatorApp::run()` runs unchanged on a worker (`PROXY_TO_PTHREAD`). |
 | Video | The worker publishes frames to shared memory; the page draws them with `Gles2Presenter` from `requestAnimationFrame`. |
 | Audio | Shared ring buffer read by an AudioWorklet. |
+| Storage | IDBFS saves a file only when it is closed, but cores keep disk images open, so `web/app.js` also saves after writes. |
 | Headers | `web/sw.js` adds the COOP/COEP headers needed for shared memory, which GitHub Pages cannot send. The first visit therefore reloads once. |
 
 ## Adding a libretro core
 
 1. Add a `build_core` (or, for the CSCP emulators, `build_cscp_core`) call in `scripts/build-web.sh`, with LTO off (it would mix the core's data with everything else).
    WebAssembly traps on calls with mismatched arguments: fix any `function signature mismatch` linker warning with `cmake/web-patches/<id>.patch`, which is applied to the build copy only.
+   A closed tab is a power cut: check that disk writes survive a reload.
 2. Add a `czx_add_web_executable()` call in `cmake/web.cmake`.
 3. Add it to `kStaticCores` in `src/core/static_cores.cpp` and `CORE_MODULES` in `web/app.js`.

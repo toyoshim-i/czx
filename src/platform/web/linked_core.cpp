@@ -1,6 +1,7 @@
 // Compiled once per web executable. CZX_LINKED_CORE_ID names the libretro core that is
 // linked into that executable; it is undefined for the base (built-in cores only) one.
 
+#include <emscripten/threading.h>
 #include "core/static_cores.hpp"
 #include "czx/libretro.h"
 
@@ -98,3 +99,6 @@ const czx::core::LinkedLibretroCore* czx::core::linked_libretro_core() noexcept 
 const czx::core::LinkedLibretroCore* czx::core::linked_libretro_core() noexcept { return nullptr; }
 
 #endif
+
+// libretro-common expects the frontend to supply this on Emscripten.
+extern "C" void retro_sleep(unsigned msec) { emscripten_thread_sleep(msec); }

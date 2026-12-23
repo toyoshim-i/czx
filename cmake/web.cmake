@@ -72,7 +72,7 @@ if(CZX_WEB_CORE_DIR)
         CORE_ID emuz700
         CORE_LIB "${CZX_WEB_CORE_DIR}/emuz700/libemuz700.a"
     )
-    foreach(id IN ITEMS efm7 efm77av efm77av40)
+    foreach(id IN ITEMS efm7 efm77av efm77av40 vice_x64 vice_x64sc)
         czx_add_web_executable(czx-${id} CORE_ID ${id} CORE_LIB "${CZX_WEB_CORE_DIR}/${id}/lib${id}.a")
     endforeach()
 endif()

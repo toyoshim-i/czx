@@ -1,0 +1,12 @@
+Write a modified track back once the drive motor stops. VICE otherwise waits for the head to
+move or the disk to be detached, but a browser tab is usually closed without either.
+--- a/vice/src/drive/iecieee/via2d.c
++++ b/vice/src/drive/iecieee/via2d.c
+@@ -334,6 +334,7 @@
+                drive_cpu_set_overflow(dc);
+                drv->byte_ready_edge = 0;
+             }
++            drive_gcr_data_writeback(drv);
+         }
+ /* enable this for experimental fix related to extra stepping when the motor
+    is turned on. (bug #1083 "Primitive 7 Sins") */

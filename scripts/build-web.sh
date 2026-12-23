@@ -83,7 +83,7 @@ build_applewin() {
     local patch="$ROOT_DIR/cmake/web-patches/applewin.patch"
     local flags="-pthread -fwasm-exceptions"
     local rev
-    rev="$(git -C "$src" rev-parse HEAD; emcc --version | head -n 1; echo "$flags"
+    rev="$(git -C "$src" rev-parse HEAD; emcc --version | head -n 1; declare -f build_applewin
            cat "$patch" "$ROOT_DIR/cmake/applewin_web.cmake" "$ROOT_DIR"/cmake/applewin_no_roms/* | sha256sum)"
     if [ "$(cat "$dir/.rev" 2>/dev/null)" = "$rev" ]; then
         return
@@ -96,7 +96,7 @@ build_applewin() {
     emcmake cmake -Wno-dev -S "$dir/src" -B "$dir/build" \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_PROJECT_applewin_INCLUDE="$ROOT_DIR/cmake/applewin_web.cmake" \
-        -DCMAKE_C_FLAGS="$flags -I$dir/src/zlib" \
+        -DCMAKE_C_FLAGS="$flags -I$dir/src/zlib -DHAVE_UNISTD_H" \
         -DCMAKE_CXX_FLAGS="$flags -fno-c++-static-destructors -include cstdlib" \
         -DBUILD_LIBRETRO=ON -DBUILD_APPLEN=OFF -DBUILD_SA2=OFF -DBUILD_QAPPLE=OFF \
         -DENABLE_NETWORKING=OFF -DSTATIC_LINKING=OFF

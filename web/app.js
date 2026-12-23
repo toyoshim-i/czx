@@ -335,7 +335,7 @@ async function importFiles(files) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const ptr = czx._malloc(bytes.length || 1);
     if (!ptr) { results.push(`${file.name}: file is too large`); continue; }
-    czx.HEAPU8.set(bytes, ptr);
+    new Uint8Array(czx.wasmMemory.buffer).set(bytes, ptr);  // HEAPU8 can be stale after memory growth
     const msg = czx.ccall('czx_web_import', 'string', ['string', 'string', 'number', 'number'],
       [DATA_DIR, file.name, ptr, bytes.length]);
     czx._free(ptr);

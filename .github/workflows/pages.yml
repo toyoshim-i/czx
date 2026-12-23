@@ -24,6 +24,10 @@ jobs:
           git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
           "$RUNNER_TEMP/emsdk/emsdk" install 7.0.5
           "$RUNNER_TEMP/emsdk/emsdk" activate 7.0.5
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.93.1 --profile minimal --component rust-src
+          rustup default 1.93.1
       - name: Build
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"

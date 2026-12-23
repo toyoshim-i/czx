@@ -13,9 +13,9 @@ add_library(czx_core_data_begin STATIC src/platform/web/core_data_mark.c)
 target_compile_definitions(czx_core_data_begin PRIVATE CZX_CORE_DATA_BEGIN=1)
 add_library(czx_core_data_end STATIC src/platform/web/core_data_mark.c)
 
-# czx_add_web_executable(<name> [CORE_ID <id> CORE_LIB <archive>] [PRELOAD <src@dst>...])
+# czx_add_web_executable(<name> [CORE_ID <id> CORE_LIB <archive>] [PRELOAD <src@dst>...] [LINK_OPTIONS <option>...])
 function(czx_add_web_executable name)
-    cmake_parse_arguments(ARG "" "CORE_ID;CORE_LIB" "PRELOAD" ${ARGN})
+    cmake_parse_arguments(ARG "" "CORE_ID;CORE_LIB" "PRELOAD;LINK_OPTIONS" ${ARGN})
     add_executable(${name} src/main.cpp src/platform/web/linked_core.cpp)
     if(ARG_CORE_ID)
         target_compile_definitions(${name} PRIVATE CZX_LINKED_CORE_ID="${ARG_CORE_ID}")
@@ -47,8 +47,9 @@ function(czx_add_web_executable name)
         -sDEFAULT_PTHREAD_STACK_SIZE=2097152
         -sFORCE_FILESYSTEM=1
         -sEXPORTED_FUNCTIONS=_main,_malloc,_free
-        -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,ccall,HEAPU8,addRunDependency,removeRunDependency
+        -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,ccall,HEAPU8,wasmMemory,addRunDependency,removeRunDependency
     )
+    target_link_options(${name} PRIVATE ${ARG_LINK_OPTIONS})
     foreach(p IN LISTS ARG_PRELOAD)
         target_link_options(${name} PRIVATE "SHELL:--preload-file ${p}")
     endforeach()
@@ -75,4 +76,10 @@ if(CZX_WEB_CORE_DIR)
     foreach(id IN ITEMS efm7 efm77av efm77av40 vice_x64 vice_x64sc np2kai applewin dosbox_pure)
         czx_add_web_executable(czx-${id} CORE_ID ${id} CORE_LIB "${CZX_WEB_CORE_DIR}/${id}/lib${id}.a")
     endforeach()
+    # Keeps a whole SCSI disk image in memory, so the fixed 128 MB may not be enough.
+    czx_add_web_executable(czx-msx68k
+        CORE_ID msx68k
+        CORE_LIB "${CZX_WEB_CORE_DIR}/msx68k/libmsx68k.a"
+        LINK_OPTIONS -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=1GB -Wno-pthreads-mem-growth
+    )
 endif()

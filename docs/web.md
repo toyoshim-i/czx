@@ -4,6 +4,7 @@
 
 ```bash
 source ~/emsdk/emsdk_env.sh        # Emscripten SDK (tested with 7.0.5)
+rustup component add rust-src      # for the X68000 core (tested with Rust 1.93.1)
 ./scripts/build-web.sh             # output: dist-web/
 python3 -m http.server -d dist-web 8000
 ```
@@ -12,7 +13,7 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 
 ## Use
 
-- **Import files** (or drag and drop) adds ROMs, matched by SHA-1, and media. While a machine is running, a file with one of its ROM names (see that machine's page) is accepted even if its SHA-1 is unknown, and media types shared by several machines (such as `.d88`) go to it. Files and saves stay in this browser (IndexedDB) and are never uploaded.
+- **Import files** (or drag and drop) adds ROMs, matched by SHA-1, and media. While a machine is running, a file with one of its ROM names (see that machine's page) is accepted even if its SHA-1 is unknown, and media types shared by several machines (such as `.d88`) go to it. Files and saves stay in this browser (IndexedDB) and are never uploaded. A file can be up to 64 MB.
 - The first visit downloads only the launcher and the built-in cores (about 1.6 MB). Each other machine (2–5 MB) is downloaded, with a progress bar, the first time it is launched; after that it also works offline.
 - **Update** appears when a new version has been downloaded. It is also applied when you switch machines or close every czx tab.
 - Keyboard shortcuts are the same as on the device (`Alt + 4…8`). Gamepads work too.
@@ -22,6 +23,7 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 - C64 **Accuracy: CycleAccurate** (x64sc) needs much more CPU than **Fast** (x64); prefer Fast on slower machines.
 - Apple II: floppies are write-protected (AppleWin's default; there is no way to edit `applewin.cfg` here). Writes to `.hdv` images are saved. To boot one, also import `HDC-SmartPort.bin`.
 - IBM PC / DOS: there is no recompiler for WebAssembly, so the CPU is interpreted and demanding games run slower than on native builds. SoundFonts (`.sf2`) cannot be imported.
+- X68000: SRAM and SCSI disk writes are saved; floppy writes are not, as on the device.
 
 ## How it differs from the device build
 

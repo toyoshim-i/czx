@@ -10,12 +10,15 @@ DIST_DIR="$ROOT_DIR/dist-web"
 NPROC="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
 
 command -v emcc >/dev/null || { echo "ERROR: emcc not found. Activate the Emscripten SDK first." >&2; exit 1; }
+command -v cargo >/dev/null || { echo "ERROR: cargo not found. Install Rust with the rust-src component first." >&2; exit 1; }
 
 # Checked-out submodules are never touched. AppleWin also provides the bundled zlib.
 for sub in AppleWin munt blueMSX-libretro quasi88-libretro takeda-cscp-emulators vice-libretro NP2kai dosbox-pure; do
     [ -e "$ROOT_DIR/third_party/$sub/.git" ] || \
         git -C "$ROOT_DIR" submodule update --init --depth 1 "third_party/$sub"
 done
+[ -e "$ROOT_DIR/third_party/msx68k/third_party/rhlk/.git" ] || \
+    git -C "$ROOT_DIR" submodule update --init --recursive third_party/msx68k
 
 # Core globals are restored on every restart (src/platform/web/linked_core.cpp), so their
 # destructors could be registered, and run at exit, more than once.
@@ -62,7 +65,7 @@ build_cscp_core() {
     shift 2
     local dir="$BUILD_DIR/$id"
     local rev
-    rev="$(git -C "$ROOT_DIR/third_party/takeda-cscp-emulators" rev-parse HEAD; emcc --version | head -n 1; echo "$*"
+    rev="$(git -C "$ROOT_DIR/third_party/takeda-cscp-emulators" rev-parse HEAD; emcc --version | head -n 1; declare -f build_cscp_core; echo "$*"
            find "$wrap" "$ROOT_DIR/cmake/cscp_web" "$ROOT_DIR/cmake/web-archive.mk" -type f | sort | xargs cat | sha256sum)"
     if [ "$(cat "$dir/.rev" 2>/dev/null)" = "$rev" ]; then
         return
@@ -73,7 +76,7 @@ build_cscp_core() {
     # GNU_UNIQUE_FLAG lands after the makefile's -fPIC, which is not wanted here.
     make -f "$ROOT_DIR/cmake/web-archive.mk" -j"$NPROC" CORE_MAKEFILE="$wrap/Makefile.czx" \
         ROOT_DIR="$ROOT_DIR" OBJ_DIR="$dir/obj" OPT_FLAGS="-O3" GNU_UNIQUE_FLAG=-fno-pic \
-        CXX="$CXX_WEB -fwasm-exceptions -Wno-register" "$@" "$dir/lib$id.a"
+        CXX="$CXX_WEB -fwasm-exceptions -Wno-register -ffile-prefix-map=$ROOT_DIR=czx" "$@" "$dir/lib$id.a"
     echo "$rev" > "$dir/.rev"
 }
 
@@ -104,6 +107,33 @@ build_applewin() {
         cmake --build "$dir/build" --target applewin_libretro -j"$NPROC"
     find "$dir/build" -name '*.a' -print0 | xargs -0 sh -c \
         'out="$1"; shift; em++ -r -pthread -o "$out" -Wl,--whole-archive "$@"' sh "$dir/libapplewin.a"
+    echo "$rev" > "$dir/.rev"
+}
+
+# Rust ships no standard library with thread support for Emscripten, so build it too (-Zbuild-std).
+# That is unstable; RUSTC_BOOTSTRAP allows it on the stable compiler.
+build_msx68k() {
+    local src="$ROOT_DIR/third_party/msx68k"
+    local wrap="$ROOT_DIR/cmake/msx68k_czx"
+    local dir="$BUILD_DIR/msx68k"
+    local rev
+    rev="$(git -C "$src" rev-parse HEAD; emcc --version | head -n 1; rustc --version; declare -f build_msx68k
+           cat "$wrap"/Cargo.* "$wrap"/src/* | sha256sum)"
+    if [ "$(cat "$dir/.rev" 2>/dev/null)" = "$rev" ]; then
+        return
+    fi
+    echo "Building msx68k..."
+    rm -rf "$dir"
+    # Remapping keeps local paths out of the published file.
+    RUSTC_BOOTSTRAP=1 \
+    CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_RUSTFLAGS="-Ctarget-feature=+atomics,+bulk-memory,+mutable-globals \
+        -Zemscripten-wasm-eh --remap-path-prefix=$ROOT_DIR=czx \
+        --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$(rustc --print sysroot)=rust" \
+        cargo rustc --release --locked --target wasm32-unknown-emscripten -Zbuild-std=std,panic_unwind \
+        --manifest-path "$wrap/Cargo.toml" --target-dir "$dir/target" --crate-type staticlib
+    em++ -r -pthread -o "$dir/libmsx68k.a" -Wl,--whole-archive \
+        "$dir/target/wasm32-unknown-emscripten/release/libmsx68k_libretro.a"
+    rm -rf "$dir/target"
     echo "$rev" > "$dir/.rev"
 }
 
@@ -144,6 +174,7 @@ build_cscp_core efm7 "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM7
 build_cscp_core efm77av "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM77AV
 build_cscp_core efm77av40 "$ROOT_DIR/cmake/efm7_czx" FM7_MODEL=FM77AV40
 build_applewin
+build_msx68k
 "$ROOT_DIR/scripts/stage-bluemsx-data.sh" \
     "$ROOT_DIR/third_party/blueMSX-libretro/system/bluemsx" "$BUILD_DIR/bluemsx-data"
 

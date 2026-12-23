@@ -5,6 +5,9 @@
 #include "vm/device.h"
 #include "vm/mz700/joystick.h"
 #include "vm/mz700/mz700.h"
+#ifdef __EMSCRIPTEN__
+#include "../cscp_web/disk_flush.h"
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -736,6 +739,10 @@ RETRO_EXPORT void retro_run(void) {
         }
     }
     update_leds();
+#ifdef __EMSCRIPTEN__
+    // Reading the access state clears it, and update_leds() has just done that.
+    flush_disks_when_idle(g_vm, g_led_cb ? (g_last_led_fdd | g_last_led_qd) != 0 : (g_vm->is_floppy_disk_accessed() | g_vm->is_quick_disk_accessed()) != 0);
+#endif
     update_fastforward();
 }
 

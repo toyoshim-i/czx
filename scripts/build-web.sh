@@ -61,7 +61,7 @@ build_cscp_core() {
     local dir="$BUILD_DIR/$id"
     local rev
     rev="$(git -C "$ROOT_DIR/third_party/takeda-cscp-emulators" rev-parse HEAD; emcc --version | head -n 1; echo "$*"
-           find "$wrap" "$ROOT_DIR/cmake/web-archive.mk" -type f | sort | xargs cat | sha256sum)"
+           find "$wrap" "$ROOT_DIR/cmake/cscp_web" "$ROOT_DIR/cmake/web-archive.mk" -type f | sort | xargs cat | sha256sum)"
     if [ "$(cat "$dir/.rev" 2>/dev/null)" = "$rev" ]; then
         return
     fi

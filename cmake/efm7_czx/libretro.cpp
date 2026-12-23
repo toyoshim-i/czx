@@ -7,6 +7,9 @@
 #include "vm/device.h"
 #include "vm/fm7/fm7.h"
 #include "vm/fm7/fm7_common.h"
+#ifdef __EMSCRIPTEN__
+#include "../cscp_web/disk_flush.h"
+#endif
 #pragma GCC diagnostic pop
 
 #include <algorithm>
@@ -1079,6 +1082,10 @@ RETRO_EXPORT void retro_run(void) {
         }
     }
     update_leds();
+#ifdef __EMSCRIPTEN__
+    // Reading the access state clears it, and update_leds() has just done that.
+    flush_disks_when_idle(g_vm, g_led_cb ? g_last_led_fdd != 0 : g_vm->is_floppy_disk_accessed() != 0);
+#endif
     update_fastforward();
 }
 

@@ -16,7 +16,7 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 - Keyboard shortcuts are the same as on the device (`Alt + 4…8`). Gamepads work too.
 - `?core=<id>` starts a target or core directly (e.g. `fm7`, `efm77av`); `?lcd` uses the 320×170 Cardputer Zero display modes.
 
-- Disk writes are saved about a second after the core writes to the image. FM-7 and MZ-700 floppies are the exception: those cores write only when the disk is ejected or the machine is closed, so use **Return to Launcher** before closing the tab.
+- Disk writes are saved about a second after the disk goes idle; wait that long before closing the tab.
 - C64 **Accuracy: CycleAccurate** (x64sc) needs about four times the CPU of **Fast** (x64); prefer Fast on slower machines.
 
 ## How it differs from the device build
@@ -28,7 +28,7 @@ Open `http://localhost:8000/`. HTTPS or localhost is required. To publish, set *
 | Main loop | `EmulatorApp::run()` runs unchanged on a worker (`PROXY_TO_PTHREAD`). |
 | Video | The worker publishes frames to shared memory; the page draws them with `Gles2Presenter` from `requestAnimationFrame`. |
 | Audio | Shared ring buffer read by an AudioWorklet. |
-| Storage | IDBFS saves a file only when it is closed, but cores keep disk images open, so `web/app.js` also saves after writes. |
+| Storage | IDBFS saves a file only when it is closed, but cores keep disk images open, so `web/app.js` also saves after writes. The CSCP cores write images only on eject; `cmake/cscp_web/disk_flush.h` does it whenever the drives go idle. |
 | Headers | `web/sw.js` adds the COOP/COEP headers needed for shared memory, which GitHub Pages cannot send. The first visit therefore reloads once. |
 
 ## Adding a libretro core
